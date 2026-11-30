@@ -14,6 +14,7 @@ using SchoolManagement.Application.Dashboard.Interfaces;
 using SchoolManagement.Application.Enrollments.Interfaces;
 using SchoolManagement.Application.Examinations.Interfaces;
 using SchoolManagement.Application.Finance.Interfaces;
+using SchoolManagement.Application.Interfaces;
 using SchoolManagement.Application.Students.Interfaces;
 using SchoolManagement.Application.Teachers.Interfaces;
 
@@ -27,6 +28,7 @@ using SchoolManagement.Desktop.Controls.Dashboard;
 using SchoolManagement.Desktop.Controls.Enrollments;
 using SchoolManagement.Desktop.Controls.Examinations;
 using SchoolManagement.Desktop.Controls.Finance;
+using SchoolManagement.Desktop.Controls.Administration;
 using SchoolManagement.Desktop.Controls.Students;
 using SchoolManagement.Desktop.Controls.Teachers;
 
@@ -54,6 +56,7 @@ public partial class MainForm : Form
     private readonly IExamService _examService;
     private readonly IGradeService _gradeService;
     private readonly IFinanceService _financeService;
+    private readonly IUserAdministrationService _userAdministrationService;
 
     // =========================================
     // Main layout controls
@@ -83,7 +86,8 @@ public partial class MainForm : Form
         IAttendanceService attendanceService,
         IExamService examService,
         IGradeService gradeService,
-        IFinanceService financeService)
+        IFinanceService financeService,
+        IUserAdministrationService userAdministrationService)
     {
         InitializeComponent();
 
@@ -116,6 +120,9 @@ public partial class MainForm : Form
 
         // Finance
         _financeService = financeService;
+
+        // Users & Permissions
+        _userAdministrationService = userAdministrationService;
 
         // =========================================
         // Main form configuration
@@ -275,6 +282,12 @@ public partial class MainForm : Form
             "Finance",
             true,
             ShowFinance);
+
+        AddMenuButton(
+            menu,
+            "Users & Permissions",
+            true,
+            ShowUserAdministration);
 
         // =========================================
         // Add sidebar
@@ -482,6 +495,18 @@ public partial class MainForm : Form
             "Finance Management",
             new FinanceHomeControl(
                 _financeService));
+    }
+
+    // =========================================
+    // User Administration
+    // =========================================
+
+    private void ShowUserAdministration()
+    {
+        NavigateTo(
+            "Users & Permissions",
+            new UserAdministrationControl(
+                _userAdministrationService));
     }
 
     // =========================================

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+// Application interfaces
 using SchoolManagement.Application.Authentication.Interfaces;
 using SchoolManagement.Application.Dashboard.Interfaces;
 using SchoolManagement.Application.Students.Interfaces;
@@ -15,20 +16,16 @@ using SchoolManagement.Application.Enrollments.Interfaces;
 using SchoolManagement.Application.Attendance.Interfaces;
 using SchoolManagement.Application.Examinations.Interfaces;
 using SchoolManagement.Application.Finance.Interfaces;
-using SchoolManagement.Infrastructure.Services;
+using SchoolManagement.Application.Interfaces;
 
-
-
-
-
-
-
+// Desktop
 using SchoolManagement.Desktop.Forms.Auth;
+using SchoolManagement.Desktop.Security;
 
+// Infrastructure
 using SchoolManagement.Infrastructure.Persistence;
 using SchoolManagement.Infrastructure.Security;
 using SchoolManagement.Infrastructure.Services;
-
 
 using WinFormsApp = System.Windows.Forms.Application;
 
@@ -72,7 +69,8 @@ internal static class Program
             if (string.IsNullOrWhiteSpace(configuredConnection))
             {
                 MessageBox.Show(
-                    "SchoolDatabase connection is missing from appsettings.json.",
+                    "SchoolDatabase connection is missing " +
+                    "from appsettings.json.",
                     "Configuration Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
@@ -140,7 +138,7 @@ internal static class Program
                   .CreateDbContext());
 
             // =========================================
-            // 7. Register authentication services
+            // 7. Authentication services
             // =========================================
 
             builder.Services.AddSingleton<PasswordService>();
@@ -152,7 +150,7 @@ internal static class Program
                 AuthService>();
 
             // =========================================
-            // 8. Register dashboard service
+            // 8. Dashboard service
             // =========================================
 
             builder.Services.AddScoped<
@@ -160,28 +158,36 @@ internal static class Program
                 DashboardService>();
 
             // =========================================
-            // 9. Register student service
+            // 9. Student management
             // =========================================
 
             builder.Services.AddScoped<
                 IStudentService,
                 StudentService>();
 
+            // =========================================
+            // 10. Teacher management
+            // =========================================
 
             builder.Services.AddScoped<
                 ITeacherService,
                 TeacherService>();
+
+            // =========================================
+            // 11. Academics management
+            // =========================================
 
             builder.Services.AddScoped<
                 IAcademicYearService,
                 AcademicYearService>();
 
             builder.Services.AddScoped<
-    IDepartmentService,
-    DepartmentService>();
+                IDepartmentService,
+                DepartmentService>();
 
-            builder.Services.AddScoped<ISubjectService, SubjectService>();
-
+            builder.Services.AddScoped<
+                ISubjectService,
+                SubjectService>();
 
             builder.Services.AddScoped<
                 IRoomService,
@@ -191,29 +197,48 @@ internal static class Program
                 IClassService,
                 ClassService>();
 
-
             builder.Services.AddScoped<
                 IClassSubjectService,
                 ClassSubjectService>();
+
+            // =========================================
+            // 12. Enrollment management
+            // =========================================
 
             builder.Services.AddScoped<
                 IEnrollmentService,
                 EnrollmentService>();
 
+            // =========================================
+            // 13. Attendance management
+            // =========================================
+
             builder.Services.AddScoped<
                 IAttendanceService,
                 AttendanceService>();
 
+            // =========================================
+            // 14. Examination management
+            // =========================================
 
-            builder.Services.AddScoped<IExamService, ExamService>();
-            builder.Services.AddScoped<IGradeService, GradeService>();
+            builder.Services.AddScoped<
+                IExamService,
+                ExamService>();
 
-
-            builder.Services.AddScoped<IFinanceService, FinanceService>();
-
+            builder.Services.AddScoped<
+                IGradeService,
+                GradeService>();
 
             // =========================================
-            // 10. Register guardian service
+            // 15. Finance management
+            // =========================================
+
+            builder.Services.AddScoped<
+                IFinanceService,
+                FinanceService>();
+
+            // =========================================
+            // 16. Guardian management
             // =========================================
 
             builder.Services.AddScoped<
@@ -221,7 +246,22 @@ internal static class Program
                 GuardianService>();
 
             // =========================================
-            // 11. Register WinForms
+            // 17. Users & Permissions
+            // =========================================
+
+            // Shared authenticated user for this desktop process.
+            builder.Services.AddSingleton<CurrentSchoolUser>();
+
+            builder.Services.AddSingleton<ICurrentSchoolUser>(sp =>
+                sp.GetRequiredService<CurrentSchoolUser>());
+
+            // User and role administration using EF Core.
+            builder.Services.AddScoped<
+                IUserAdministrationService,
+                UserAdministrationService>();
+
+            // =========================================
+            // 18. Register WinForms
             // =========================================
 
             builder.Services.AddTransient<SetupAdminForm>();
@@ -231,7 +271,7 @@ internal static class Program
             builder.Services.AddTransient<MainForm>();
 
             // =========================================
-            // 12. Build dependency injection container
+            // 19. Build dependency injection container
             // =========================================
 
             using var host = builder.Build();
@@ -241,7 +281,7 @@ internal static class Program
             var services = scope.ServiceProvider;
 
             // =========================================
-            // 13. Verify SQL Server connection
+            // 20. Verify SQL Server connection
             // =========================================
 
             var dbFactory = services.GetRequiredService<
@@ -254,7 +294,7 @@ internal static class Program
             }
 
             // =========================================
-            // 14. Check administrator setup
+            // 21. Check administrator setup
             // =========================================
 
             var setupService =
@@ -277,7 +317,7 @@ internal static class Program
             }
 
             // =========================================
-            // 15. Open login form
+            // 22. Open login form
             // =========================================
 
             using var loginForm =
@@ -289,10 +329,34 @@ internal static class Program
                 return;
             }
 
+            // =========================================
+            // 23. Initialize authenticated user session
+            // =========================================
+
             var currentUser = loginForm.AuthenticatedUser;
 
+            // LoginResult.UserId is int?.
+            // Validate it before passing to SignIn(int).
+            if (currentUser?.IsSuccess != true ||
+                currentUser.UserId is not int userId ||
+                userId <= 0)
+            {
+                MessageBox.Show(
+                    "Unable to identify the authenticated user.",
+                    "Authentication Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+
+                return;
+            }
+
+            // Store the verified database UserId.
+            services.GetRequiredService<CurrentSchoolUser>()
+                .SignIn(userId);
+
             // =========================================
-            // 16. Open main dashboard
+            // 24. Open main dashboard
             // =========================================
 
             using var mainForm =
@@ -302,6 +366,10 @@ internal static class Program
                 $"School Management System - {currentUser.FullName}";
 
             WinFormsApp.Run(mainForm);
+
+            // Clear the local session after MainForm closes.
+            services.GetRequiredService<CurrentSchoolUser>()
+                .SignOut();
         }
 
         // =========================================
@@ -311,7 +379,7 @@ internal static class Program
         catch (SqlException ex)
         {
             MessageBox.Show(
-                $"Unable to connect to SQL Server.\n\n" +
+                "Unable to connect to SQL Server.\n\n" +
                 $"Error Number: {ex.Number}\n\n" +
                 "Please verify:\n" +
                 "1. Docker SQL Server is running.\n" +
