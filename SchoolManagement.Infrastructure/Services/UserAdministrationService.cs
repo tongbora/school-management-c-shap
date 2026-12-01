@@ -1,6 +1,8 @@
-﻿using System.Data;
-using Microsoft.AspNetCore.Identity;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using SchoolManagement.Infrastructure.Security;
+using SchoolManagement.Infrastructure.Persistence.Entities;
 using SchoolManagement.Application.DTOs.Administration;
 using SchoolManagement.Application.Interfaces;
 using SchoolManagement.Infrastructure.Persistence;
@@ -16,9 +18,7 @@ public sealed class UserAdministrationService(
     IDbContextFactory<SchoolDbContext> dbFactory,
     ICurrentSchoolUser currentUser) : IUserAdministrationService
 {
-    // IMPORTANT: Match this hashing format to Infrastructure.Security.PasswordService.
-    // Identity PasswordHasher is assumed here; verify the existing login uses Identity hashes.
-    private readonly PasswordHasher<object> _passwordHasher = new();
+    private readonly PasswordService _passwordService = new();
 
     private int ActorId => currentUser.UserId > 0
         ? currentUser.UserId
@@ -145,6 +145,44 @@ public sealed class UserAdministrationService(
         }
     }
 
+    private async Task RequireAdministratorAsync(SchoolDbContext db, CancellationToken ct)
+    {
+        if (!await IsActiveAdministratorAsync(db, ActorId, ct))
+            throw new UnauthorizedAccessException("Only an active Administrator may change accounts, roles or permissions.");
+    }
+
+    public async Task<int> CreateRoleAsync(CreateAdminRoleRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var name = request.RoleName?.Trim() ?? "";
+        var description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        if (name.Length == 0 || name.Length > 100) throw new ArgumentException("Role name must contain 1 to 100 characters.");
+        if (description is { Length: > 500 }) throw new ArgumentException("Description is too long.");
+        if (request.PermissionIds == null) throw new ArgumentException("Select permissions.");
+        var ids = request.PermissionIds.Distinct().ToArray();
+        await using var root = await dbFactory.CreateDbContextAsync(ct);
+        var strategy = root.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await RequireAsync(db, "roles.manage", ct);
+            await RequireAdministratorAsync(db, ct);
+            if (await db.Database.SqlQuery<int>($"SELECT CAST(COUNT(*) AS INT) AS Value FROM dbo.Roles WHERE RoleName={name}").SingleAsync(ct) != 0)
+                throw new ArgumentException("Role name already exists.");
+            foreach (int id in ids)
+                if (await db.Database.SqlQuery<int>($"SELECT CAST(COUNT(*) AS INT) AS Value FROM dbo.Permissions WHERE PermissionId={id}").SingleAsync(ct) != 1)
+                    throw new ArgumentException($"Unknown permission: {id}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.Roles(RoleName,Description,IsActive) VALUES ({name},{description},1)", ct);
+            int roleId = await db.Database.SqlQuery<int>($"SELECT RoleId AS Value FROM dbo.Roles WHERE RoleName={name}").SingleAsync(ct);
+            foreach (int id in ids)
+                await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.RolePermissions(RoleId,PermissionId) VALUES ({roleId},{id})", ct);
+            await AuditAsync(db, ActorId, "ROLE_CREATE", "Roles", roleId, "Created role and initial permissions", ct);
+            await tx.CommitAsync(ct);
+            return roleId;
+        });
+    }
+
     public async Task<int> CreateUserAsync(CreateAdminUserRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length > 150)
@@ -152,101 +190,126 @@ public sealed class UserAdministrationService(
         if (string.IsNullOrWhiteSpace(request.Username) || request.Username.Trim().Length > 100)
             throw new ArgumentException("Username must be between 1 and 100 characters.");
         if (request.Email is { Length: > 150 }) throw new ArgumentException("Email is too long.");
-        if (request.Password.Length < 12) throw new ArgumentException("Use a password of at least 12 characters.");
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 12 || request.Password.Length > 128) throw new ArgumentException("Use a password of 12 to 128 characters.");
+        if (!string.IsNullOrWhiteSpace(request.Email) && !System.Net.Mail.MailAddress.TryCreate(request.Email.Trim(), out _)) throw new ArgumentException("Invalid email address.");
 
         var fullName = request.FullName.Trim();
         var username = request.Username.Trim();
         var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
-        var passwordHash = _passwordHasher.HashPassword(new object(), request.Password);
+        var passwordHash = _passwordService.HashPassword(new User { Username = username, FullName = fullName }, request.Password);
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        await RequireAsync(db, "users.manage", ct);
-        await ValidateRolesAsync(db, request.RoleIds, ct);
+        await using var root = await dbFactory.CreateDbContextAsync(ct);
+        var strategy = root.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await RequireAsync(db, "users.manage", ct);
+            await RequireAdministratorAsync(db, ct);
+            await ValidateRolesAsync(db, request.RoleIds, ct);
 
-        int exists = await db.Database.SqlQuery<int>($"""
-            SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.Users WHERE Username={username})
-            THEN 1 ELSE 0 END AS INT) AS Value
-            """).SingleAsync(ct);
-        if (exists == 1) throw new ArgumentException("Username already exists.");
+            int exists = await db.Database.SqlQuery<int>($"""
+                SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.Users WHERE Username={username})
+                THEN 1 ELSE 0 END AS INT) AS Value
+                """).SingleAsync(ct);
+            if (exists == 1) throw new ArgumentException("Username already exists.");
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT dbo.Users(FullName,Username,Email,PasswordHash,IsActive,MustChangePassword)
-            VALUES ({fullName},{username},{email},{passwordHash},1,1)
-            """, ct);
-        int newId = await db.Database.SqlQuery<int>($"""
-            SELECT UserId AS Value FROM dbo.Users WHERE Username={username}
-            """).SingleAsync(ct);
-        foreach (var roleId in request.RoleIds.Distinct())
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.UserRoles(UserId,RoleId) VALUES({newId},{roleId})", ct);
-        await AuditAsync(db, ActorId, "USER_CREATE", "Users", newId, "Created user and initial roles", ct);
-        await tx.CommitAsync(ct);
-        return newId;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT dbo.Users(FullName,Username,Email,PasswordHash,IsActive,MustChangePassword)
+                VALUES ({fullName},{username},{email},{passwordHash},1,0)
+                """, ct);
+            int newId = await db.Database.SqlQuery<int>($"""
+                SELECT UserId AS Value FROM dbo.Users WHERE Username={username}
+                """).SingleAsync(ct);
+            foreach (var roleId in request.RoleIds.Distinct())
+                await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.UserRoles(UserId,RoleId) VALUES({newId},{roleId})", ct);
+            await AuditAsync(db, ActorId, "USER_CREATE", "Users", newId, "Created user and initial roles", ct);
+            await tx.CommitAsync(ct);
+            return newId;
+        });
     }
 
     public async Task SetUserRolesAsync(int userId, IReadOnlyCollection<int> roleIds, CancellationToken ct = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        await RequireAsync(db, "users.manage", ct);
-        await ValidateRolesAsync(db, roleIds, ct);
-        int targetExists = await db.Database.SqlQuery<int>($"SELECT CAST(COUNT(*) AS INT) AS Value FROM dbo.Users WHERE UserId={userId}").SingleAsync(ct);
-        if (targetExists == 0) throw new ArgumentException("User does not exist.");
-        bool losesAdmin = await IsActiveAdministratorAsync(db, userId, ct)
-            && !await HasAdministratorRoleAsync(db, roleIds, ct);
-        if (losesAdmin && await CountActiveAdministratorsAsync(db, ct) <= 1)
-            throw new InvalidOperationException("Cannot remove the last active Administrator.");
-        if (userId == ActorId && losesAdmin)
-            throw new InvalidOperationException("You cannot remove your own Administrator role.");
+        await using var root = await dbFactory.CreateDbContextAsync(ct);
+        var strategy = root.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await RequireAsync(db, "users.manage", ct);
+            await RequireAdministratorAsync(db, ct);
+            await ValidateRolesAsync(db, roleIds, ct);
+            int targetExists = await db.Database.SqlQuery<int>($"SELECT CAST(COUNT(*) AS INT) AS Value FROM dbo.Users WHERE UserId={userId}").SingleAsync(ct);
+            if (targetExists == 0) throw new ArgumentException("User does not exist.");
+            bool losesAdmin = await IsActiveAdministratorAsync(db, userId, ct)
+                && !await HasAdministratorRoleAsync(db, roleIds, ct);
+            if (losesAdmin && await CountActiveAdministratorsAsync(db, ct) <= 1)
+                throw new InvalidOperationException("Cannot remove the last active Administrator.");
+            if (userId == ActorId && losesAdmin)
+                throw new InvalidOperationException("You cannot remove your own Administrator role.");
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM dbo.UserRoles WHERE UserId={userId}", ct);
-        foreach (var roleId in roleIds.Distinct())
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.UserRoles(UserId,RoleId) VALUES({userId},{roleId})", ct);
-        await AuditAsync(db, ActorId, "USER_ROLES_UPDATE", "Users", userId, "Updated role membership", ct);
-        await tx.CommitAsync(ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM dbo.UserRoles WHERE UserId={userId}", ct);
+            foreach (var roleId in roleIds.Distinct())
+                await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.UserRoles(UserId,RoleId) VALUES({userId},{roleId})", ct);
+            await AuditAsync(db, ActorId, "USER_ROLES_UPDATE", "Users", userId, "Updated role membership", ct);
+            await tx.CommitAsync(ct);
+        });
     }
 
     public async Task SetUserActiveAsync(int userId, bool active, CancellationToken ct = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        await RequireAsync(db, "users.manage", ct);
-        if (!active && userId == ActorId) throw new InvalidOperationException("You cannot disable your own account.");
-        if (!active && await IsActiveAdministratorAsync(db, userId, ct)
-            && await CountActiveAdministratorsAsync(db, ct) <= 1)
-            throw new InvalidOperationException("Cannot disable the last active Administrator.");
-        int changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE dbo.Users SET IsActive={active},UpdatedAt=SYSUTCDATETIME() WHERE UserId={userId}
-            """, ct);
-        if (changed == 0) throw new ArgumentException("User does not exist.");
-        await AuditAsync(db, ActorId, active ? "USER_ENABLE" : "USER_DISABLE", "Users", userId,
-            active ? "Account enabled" : "Account disabled", ct);
-        await tx.CommitAsync(ct);
+        await using var root = await dbFactory.CreateDbContextAsync(ct);
+        var strategy = root.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await RequireAsync(db, "users.manage", ct);
+            await RequireAdministratorAsync(db, ct);
+            if (!active && userId == ActorId) throw new InvalidOperationException("You cannot disable your own account.");
+            if (!active && await IsActiveAdministratorAsync(db, userId, ct)
+                && await CountActiveAdministratorsAsync(db, ct) <= 1)
+                throw new InvalidOperationException("Cannot disable the last active Administrator.");
+            int changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE dbo.Users SET IsActive={active},UpdatedAt=SYSUTCDATETIME() WHERE UserId={userId}
+                """, ct);
+            if (changed == 0) throw new ArgumentException("User does not exist.");
+            await AuditAsync(db, ActorId, active ? "USER_ENABLE" : "USER_DISABLE", "Users", userId,
+                active ? "Account enabled" : "Account disabled", ct);
+            await tx.CommitAsync(ct);
+        });
     }
 
     public async Task SetRolePermissionsAsync(int roleId, IReadOnlyCollection<int> permissionIds, CancellationToken ct = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        await RequireAsync(db, "roles.manage", ct);
-        int roleState = await db.Database.SqlQuery<int>($"""
-            SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.Roles WHERE RoleId={roleId}
-              AND RoleName=N'Administrator') THEN 2
-              WHEN EXISTS (SELECT 1 FROM dbo.Roles WHERE RoleId={roleId} AND IsActive=1) THEN 1
-              ELSE 0 END AS INT) AS Value
-            """).SingleAsync(ct);
-        if (roleState == 2) throw new InvalidOperationException("Administrator permissions are protected.");
-        if (roleState == 0) throw new ArgumentException("Role does not exist or is inactive.");
-
-        foreach (var permissionId in permissionIds.Distinct())
+        await using var root = await dbFactory.CreateDbContextAsync(ct);
+        var strategy = root.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            var exists = await db.Database.SqlQuery<int>($"SELECT CAST(COUNT(*) AS INT) AS Value FROM dbo.Permissions WHERE PermissionId={permissionId}").SingleAsync(ct);
-            if (exists != 1) throw new ArgumentException($"Unknown permission: {permissionId}");
-        }
-        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM dbo.RolePermissions WHERE RoleId={roleId}", ct);
-        foreach (var permissionId in permissionIds.Distinct())
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.RolePermissions(RoleId,PermissionId) VALUES ({roleId},{permissionId})", ct);
-        await AuditAsync(db, ActorId, "ROLE_PERMISSIONS_UPDATE", "Roles", roleId, "Updated role permissions", ct);
-        await tx.CommitAsync(ct);
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await RequireAsync(db, "roles.manage", ct);
+            await RequireAdministratorAsync(db, ct);
+            int roleState = await db.Database.SqlQuery<int>($"""
+                SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.Roles WHERE RoleId={roleId}
+                  AND RoleName=N'Administrator') THEN 2
+                  WHEN EXISTS (SELECT 1 FROM dbo.Roles WHERE RoleId={roleId} AND IsActive=1) THEN 1
+                  ELSE 0 END AS INT) AS Value
+                """).SingleAsync(ct);
+            if (roleState == 2) throw new InvalidOperationException("Administrator permissions are protected.");
+            if (roleState == 0) throw new ArgumentException("Role does not exist or is inactive.");
+
+            foreach (var permissionId in permissionIds.Distinct())
+            {
+                var exists = await db.Database.SqlQuery<int>($"SELECT CAST(COUNT(*) AS INT) AS Value FROM dbo.Permissions WHERE PermissionId={permissionId}").SingleAsync(ct);
+                if (exists != 1) throw new ArgumentException($"Unknown permission: {permissionId}");
+            }
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM dbo.RolePermissions WHERE RoleId={roleId}", ct);
+            foreach (var permissionId in permissionIds.Distinct())
+                await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.RolePermissions(RoleId,PermissionId) VALUES ({roleId},{permissionId})", ct);
+            await AuditAsync(db, ActorId, "ROLE_PERMISSIONS_UPDATE", "Roles", roleId, "Updated role permissions", ct);
+            await tx.CommitAsync(ct);
+        });
     }
 }

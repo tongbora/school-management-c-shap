@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using SchoolManagement.Application.DTOs.Administration;
@@ -11,7 +11,7 @@ namespace SchoolManagement.Desktop.Controls.Administration;
 public sealed class UserAdministrationControl : UserControl
 {
     private static readonly Color Navy = Color.FromArgb(24, 52, 86);
-    private static readonly Color Blue = Color.FromArgb(30, 65, 105);
+    private static readonly Color Blue = Color.FromArgb(37, 99, 235);
     private static readonly Color PageBg = Color.FromArgb(245, 247, 251);
     private static readonly Color Border = Color.FromArgb(222, 228, 237);
     private static readonly Color Subtle = Color.FromArgb(100, 116, 139);
@@ -26,12 +26,14 @@ public sealed class UserAdministrationControl : UserControl
     private readonly TextBox _username = NewInput();
     private readonly TextBox _email = NewInput();
     private readonly TextBox _password = NewInput();
+    private readonly TextBox _confirmPassword = NewInput();
     private readonly TextBox _search = NewInput();
     private readonly Label _status = new() { AutoSize = true, ForeColor = Subtle };
     private readonly Label _selectedUserLabel = new() { AutoSize = true, ForeColor = Navy, Font = new Font("Segoe UI", 10, FontStyle.Bold) };
     private readonly Button _createButton = NewButton("Create user");
     private readonly Button _saveUserRoles = NewButton("Save roles");
     private readonly Button _toggleUser = NewButton("Disable user", false);
+    private readonly Button _createRoleButton = NewButton("Create role");
     private readonly Button _saveRolePermissions = NewButton("Save permissions");
     private readonly BindingSource _usersSource = new();
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
@@ -51,6 +53,7 @@ public sealed class UserAdministrationControl : UserControl
         BackColor = PageBg;
         Font = new Font("Segoe UI", 10);
         _password.UseSystemPasswordChar = true;
+        _confirmPassword.UseSystemPasswordChar = true;
         BuildUi();
 
         Load += async (_, _) => await RunAsync(LoadAllAsync);
@@ -66,6 +69,7 @@ public sealed class UserAdministrationControl : UserControl
         _createButton.Click += async (_, _) => await RunAsync(CreateUserAsync);
         _saveUserRoles.Click += async (_, _) => await RunAsync(SaveUserRolesAsync);
         _toggleUser.Click += async (_, _) => await RunAsync(ToggleUserAsync);
+        _createRoleButton.Click += async (_, _) => await RunAsync(CreateRoleAsync);
         _saveRolePermissions.Click += async (_, _) => await RunAsync(SaveRolePermissionsAsync);
     }
 
@@ -75,7 +79,7 @@ public sealed class UserAdministrationControl : UserControl
         var outer = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(22, 18, 22, 18),
+            Padding = new Padding(0, 4, 0, 0),
             BackColor = PageBg,
             ColumnCount = 1,
             RowCount = 3
@@ -89,7 +93,7 @@ public sealed class UserAdministrationControl : UserControl
         intro.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
         intro.Controls.Add(new Label
         {
-            Text = "Manage staff accounts, roles and access permissions",
+            Text = "Account administration",
             Dock = DockStyle.Fill,
             ForeColor = Subtle,
             TextAlign = ContentAlignment.MiddleLeft,
@@ -135,11 +139,21 @@ public sealed class UserAdministrationControl : UserControl
         listLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         listLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         listCard.Controls.Add(listLayout);
-        listLayout.Controls.Add(Header("User accounts"), 0, 0);
+        var listHeading = new Panel { Dock = DockStyle.Fill };
+        var addUser = NewButton("Add user"); addUser.Dock = DockStyle.Right; addUser.Width = 115;
+        listHeading.Controls.Add(Header("User accounts")); listHeading.Controls.Add(addUser);
+        listLayout.Controls.Add(listHeading, 0, 0);
         _search.PlaceholderText = "Search by name, username or email";
         _search.Dock = DockStyle.Fill;
         _search.Margin = new Padding(0, 5, 0, 10);
-        listLayout.Controls.Add(_search, 0, 1);
+        var searchHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(239, 244, 251), Padding = new Padding(8), Margin = new Padding(0, 3, 0, 8) };
+        var searchIcon = new PictureBox { Dock = DockStyle.Left, Width = 28, SizeMode = PictureBoxSizeMode.CenterImage, Image = SchoolManagement.Desktop.Design.SchoolTheme.Icon("Search", Subtle, 20) };
+        searchIcon.Disposed += (_, _) => searchIcon.Image?.Dispose();
+        _search.Dock = DockStyle.Top;
+        searchHost.Controls.Add(_search);
+        searchHost.Controls.Add(searchIcon);
+        SchoolManagement.Desktop.Design.SchoolTheme.Round(searchHost, 8);
+        listLayout.Controls.Add(searchHost, 0, 1);
         _users.DataSource = _usersSource;
         listLayout.Controls.Add(_users, 0, 2);
 
@@ -150,6 +164,7 @@ public sealed class UserAdministrationControl : UserControl
         var createTab = new TabPage("Create user") { BackColor = Color.White, Padding = new Padding(10) };
         var editTab = new TabPage("Selected user") { BackColor = Color.White, Padding = new Padding(10) };
         editorTabs.TabPages.AddRange([createTab, editTab]);
+        addUser.Click += (_, _) => { editorTabs.SelectedTab = createTab; _fullName.Focus(); };
 
         var createScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
         createTab.Controls.Add(createScroll);
@@ -158,8 +173,9 @@ public sealed class UserAdministrationControl : UserControl
         AddField(form, "Full name", _fullName);
         AddField(form, "Username", _username);
         AddField(form, "Email (optional)", _email);
-        AddField(form, "Temporary password (min. 12 characters)", _password);
-        AddField(form, "Assign role(s)", _createRoles, 130);
+        AddField(form, "Initial password (min. 12 characters)", _password);
+        AddField(form, "Confirm password", _confirmPassword);
+        AddField(form, "Assign role(s) *", _createRoles, 130);
         AddAction(form, _createButton);
 
         var editScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
@@ -215,6 +231,8 @@ public sealed class UserAdministrationControl : UserControl
         };
         _saveRolePermissions.Size = new Size(175, 38);
         actions.Controls.Add(_saveRolePermissions);
+        _createRoleButton.Size = new Size(145, 38);
+        actions.Controls.Add(_createRoleButton);
         layout.Controls.Add(actions, 0, 3);
     }
 
@@ -223,7 +241,7 @@ public sealed class UserAdministrationControl : UserControl
         Dock = DockStyle.Fill,
         BackColor = Color.White,
         Padding = new Padding(16),
-        BorderStyle = BorderStyle.FixedSingle
+        BorderStyle = BorderStyle.None
     };
 
     private static Label Header(string text) => new()
@@ -373,6 +391,10 @@ public sealed class UserAdministrationControl : UserControl
     private void SetButtonsEnabled(bool enabled)
     {
         _createButton.Enabled = enabled;
+        _createRoleButton.Enabled = enabled;
+        _users.Enabled = enabled;
+        _roleSelector.Enabled = enabled;
+        _search.Enabled = enabled;
         _saveUserRoles.Enabled = enabled && _selectedUserId.HasValue;
         _toggleUser.Enabled = enabled && _selectedUserId.HasValue;
         bool administrator = _roleSelector.SelectedItem is AdminRoleDto r &&
@@ -473,16 +495,69 @@ public sealed class UserAdministrationControl : UserControl
     private static int[] CheckedRoles(CheckedListBox box) =>
         box.CheckedItems.Cast<AdminRoleDto>().Select(r => r.RoleId).ToArray();
 
+    private async Task CreateRoleAsync()
+    {
+        using var dialog = new Form
+        {
+            Text = "Create Role & Assign Permissions",
+            StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(660, 580),
+            MinimumSize = new Size(520, 460),
+            MaximizeBox = false, MinimizeBox = false,
+            BackColor = Color.White, Font = new Font("Segoe UI", 10)
+        };
+        var name = NewInput(); name.MaxLength = 100;
+        var description = NewInput(); description.MaxLength = 500;
+        var checks = NewChecks();
+        foreach (var permission in _permissionRows)
+            checks.Items.Add(new PermissionDisplay(permission), false);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new Padding(20) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (int h in new[] { 44, 24, 36, 24, 36, 30 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        layout.Controls.Add(Header("Create a new role"), 0, 0);
+        layout.Controls.Add(FieldLabel("Role name *"), 0, 1);
+        name.Dock = DockStyle.Fill; layout.Controls.Add(name, 0, 2);
+        layout.Controls.Add(FieldLabel("Description (optional)"), 0, 3);
+        description.Dock = DockStyle.Fill; layout.Controls.Add(description, 0, 4);
+        layout.Controls.Add(FieldLabel("Assign permissions (check all required permissions)"), 0, 5);
+        checks.Dock = DockStyle.Fill; layout.Controls.Add(checks, 0, 6);
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var save = NewButton("Save role"); save.Size = new Size(140, 38);
+        var cancel = NewButton("Cancel", false); cancel.Size = new Size(100, 38); cancel.DialogResult = DialogResult.Cancel;
+        actions.Controls.Add(save); actions.Controls.Add(cancel); layout.Controls.Add(actions, 0, 7);
+        dialog.Controls.Add(layout); dialog.AcceptButton = save; dialog.CancelButton = cancel;
+        save.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(name.Text)) { MessageBox.Show(dialog, "Enter a role name."); return; }
+            if (checks.CheckedItems.Count == 0 && MessageBox.Show(dialog, "Create a role with no permissions?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            dialog.DialogResult = DialogResult.OK;
+        };
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(dialog);
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        var ids = checks.CheckedItems.Cast<PermissionDisplay>().Select(p => p.Value.PermissionId).ToArray();
+        int newId = await _service.CreateRoleAsync(new CreateAdminRoleRequest(name.Text, description.Text, ids));
+        await LoadAllAsync();
+        _loading = true;
+        try { _roleSelector.SelectedValue = newId; }
+        finally { _loading = false; }
+        await LoadRolePermissionsAsync();
+        MessageBox.Show(this, "Role created and permissions assigned. The role is now available when creating users.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
     private async Task CreateUserAsync()
     {
+        if (_password.Text != _confirmPassword.Text) throw new ArgumentException("Passwords do not match.");
         var request = new CreateAdminUserRequest(
             _fullName.Text, _username.Text, _email.Text, _password.Text, CheckedRoles(_createRoles));
+        if (request.RoleIds.Count == 0) throw new ArgumentException("Select at least one role before creating the user.");
         await _service.CreateUserAsync(request);
-        _fullName.Clear(); _username.Clear(); _email.Clear(); _password.Clear();
+        _fullName.Clear(); _username.Clear(); _email.Clear(); _password.Clear(); _confirmPassword.Clear();
         for (int i = 0; i < _createRoles.Items.Count; i++) _createRoles.SetItemChecked(i, false);
         await ReloadUsersAsync();
         MessageBox.Show(this,
-            "User created. Note: the current login workflow rejects MustChangePassword accounts until a password-change screen is implemented.",
+            "User created with the selected roles. The user can now sign in with the initial password.",
             "User created", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 

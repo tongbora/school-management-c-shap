@@ -1,4 +1,4 @@
-﻿namespace SchoolManagement.Application.DTOs.Administration;
+namespace SchoolManagement.Application.DTOs.Administration;
 
 public sealed class AdminUserDto
 {
@@ -32,3 +32,8 @@ public sealed record CreateAdminUserRequest(
     string? Email,
     string Password,
     IReadOnlyCollection<int> RoleIds);
+
+public sealed record CreateAdminRoleRequest(
+    string RoleName,
+    string? Description,
+    IReadOnlyCollection<int> PermissionIds);

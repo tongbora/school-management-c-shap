@@ -1,4 +1,4 @@
-﻿
+
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -26,6 +26,7 @@ public sealed class AttendanceManagementControl : UserControl
 
     private readonly TextBox txtHistorySearch = new();
     private readonly Label lblSummary = new();
+    private Label[]? summaryValues;
     private readonly Label lblHistoryCount = new();
 
     private readonly BindingList<EntryRow> rows = new();
@@ -90,12 +91,13 @@ public sealed class AttendanceManagementControl : UserControl
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
+            RowCount = 4,
             Padding = new Padding(12)
         };
 
         root.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 56));
+            new RowStyle(SizeType.Absolute, 66));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
         root.RowStyles.Add(
             new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(
@@ -204,8 +206,10 @@ public sealed class AttendanceManagementControl : UserControl
         footer.Controls.Add(lblSummary);
 
         root.Controls.Add(toolbar, 0, 0);
-        root.Controls.Add(entryGrid, 0, 1);
-        root.Controls.Add(footer, 0, 2);
+        root.Controls.Add(SchoolManagement.Desktop.Design.ModuleVisuals.SummaryCards(new[] { "Students", "Present", "Absent", "Excused", "Late" }, out var cards), 0, 1);
+        summaryValues = cards;
+        root.Controls.Add(entryGrid, 0, 2);
+        root.Controls.Add(footer, 0, 3);
 
         btnLoad.Click += async (_, _) =>
             await LoadRosterAsync();
@@ -452,6 +456,13 @@ public sealed class AttendanceManagementControl : UserControl
 
     private void UpdateSummary()
     {
+        if (summaryValues != null)
+        {
+            summaryValues[0].Text = rows.Count.ToString("N0");
+            string[] statuses = { "Present", "Absent", "Excused", "Late" };
+            for (int i = 0; i < statuses.Length; i++)
+                summaryValues[i+1].Text = rows.Count(x => x.Status == statuses[i]).ToString("N0");
+        }
         lblSummary.Text =
             $"Students: {rows.Count}    " +
             $"Present: {rows.Count(x => x.Status == "Present")}    " +

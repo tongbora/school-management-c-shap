@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Academics.DTOs;
 using SchoolManagement.Application.Academics.Interfaces;
@@ -9,17 +10,20 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class DepartmentService : IDepartmentService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     public DepartmentService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<DepartmentDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.Departments.AsNoTracking();
@@ -49,6 +53,7 @@ public sealed class DepartmentService : IDepartmentService
     public async Task<DepartmentDto?> GetByIdAsync(
         int departmentId)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Departments
@@ -65,6 +70,7 @@ public sealed class DepartmentService : IDepartmentService
     public async Task<int> CreateAsync(
         SaveDepartmentRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -95,6 +101,7 @@ public sealed class DepartmentService : IDepartmentService
         int departmentId,
         SaveDepartmentRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -127,6 +134,7 @@ public sealed class DepartmentService : IDepartmentService
         int departmentId,
         bool isActive)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var department = await db.Departments

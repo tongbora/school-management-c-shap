@@ -249,10 +249,11 @@ internal static class Program
             // 17. Users & Permissions
             // =========================================
 
-            // Shared authenticated user for this desktop process.
-            builder.Services.AddSingleton<CurrentSchoolUser>();
+            // Authenticated user scoped to one login session.
+            builder.Services.AddScoped<CurrentSchoolUser>();
+            builder.Services.AddScoped<SchoolPermissionGuard>();
 
-            builder.Services.AddSingleton<ICurrentSchoolUser>(sp =>
+            builder.Services.AddScoped<ICurrentSchoolUser>(sp =>
                 sp.GetRequiredService<CurrentSchoolUser>());
 
             // User and role administration using EF Core.
@@ -276,100 +277,112 @@ internal static class Program
 
             using var host = builder.Build();
 
-            using var scope = host.Services.CreateScope();
-
-            var services = scope.ServiceProvider;
-
-            // =========================================
-            // 20. Verify SQL Server connection
-            // =========================================
-
-            var dbFactory = services.GetRequiredService<
-                IDbContextFactory<SchoolDbContext>>();
-
-            using (var db = dbFactory.CreateDbContext())
+            // Startup checks run once, outside the authenticated session.
             {
-                db.Database.OpenConnection();
-                db.Database.CloseConnection();
-            }
+                using var startupScope = host.Services.CreateScope();
 
-            // =========================================
-            // 21. Check administrator setup
-            // =========================================
+                var services = startupScope.ServiceProvider;
 
-            var setupService =
-                services.GetRequiredService<AdminSetupService>();
+                // =========================================
+                // 20. Verify SQL Server connection
+                // =========================================
 
-            bool setupRequired = setupService
-                .IsSetupRequiredAsync()
-                .GetAwaiter()
-                .GetResult();
+                var dbFactory = services.GetRequiredService<
+                    IDbContextFactory<SchoolDbContext>>();
 
-            if (setupRequired)
-            {
-                using var setupForm =
-                    services.GetRequiredService<SetupAdminForm>();
-
-                if (setupForm.ShowDialog() != DialogResult.OK)
+                using (var db = dbFactory.CreateDbContext())
                 {
-                    return;
+                    db.Database.OpenConnection();
+                    db.Database.CloseConnection();
+                }
+
+                // =========================================
+                // 21. Check administrator setup
+                // =========================================
+
+                var setupService =
+                    services.GetRequiredService<AdminSetupService>();
+
+                bool setupRequired = setupService
+                    .IsSetupRequiredAsync()
+                    .GetAwaiter()
+                    .GetResult();
+
+                if (setupRequired)
+                {
+                    using var setupForm =
+                        services.GetRequiredService<SetupAdminForm>();
+
+                    if (setupForm.ShowDialog() != DialogResult.OK)
+                    {
+                        return;
+                    }
                 }
             }
 
-            // =========================================
-            // 22. Open login form
-            // =========================================
-
-            using var loginForm =
-                services.GetRequiredService<LoginForm>();
-
-            if (loginForm.ShowDialog() != DialogResult.OK ||
-                loginForm.AuthenticatedUser?.IsSuccess != true)
+            while (true)
             {
-                return;
+                using var scope = host.Services.CreateScope();
+                var services = scope.ServiceProvider;
+
+                // =========================================
+                // 22. Open login form
+                // =========================================
+
+                using var loginForm =
+                    services.GetRequiredService<LoginForm>();
+
+                if (loginForm.ShowDialog() != DialogResult.OK ||
+                    loginForm.AuthenticatedUser?.IsSuccess != true)
+                {
+                    return;
+                }
+
+                // =========================================
+                // 23. Initialize authenticated user session
+                // =========================================
+
+                var currentUser = loginForm.AuthenticatedUser;
+
+                // LoginResult.UserId is int?.
+                // Validate it before establishing the session.
+                if (currentUser?.IsSuccess != true ||
+                    currentUser.UserId is not int userId ||
+                    userId <= 0)
+                {
+                    MessageBox.Show(
+                        "Unable to identify the authenticated user.",
+                        "Authentication Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+
+                    return;
+                }
+
+                var session = services.GetRequiredService<CurrentSchoolUser>();
+                bool logoutRequested = false;
+
+                try
+                {
+                    session.SignIn(userId, currentUser.Permissions);
+
+                    using var mainForm = services.GetRequiredService<MainForm>();
+                    mainForm.Text = $"School Management System - {currentUser.FullName}";
+                    mainForm.SetDisplayName(currentUser.FullName);
+
+                    WinFormsApp.Run(mainForm);
+                    logoutRequested = mainForm.LogoutRequested;
+                }
+                finally
+                {
+                    session.SignOut();
+                }
+
+                // Closing the window exits; explicit Logout returns to login.
+                if (!logoutRequested)
+                    return;
             }
-
-            // =========================================
-            // 23. Initialize authenticated user session
-            // =========================================
-
-            var currentUser = loginForm.AuthenticatedUser;
-
-            // LoginResult.UserId is int?.
-            // Validate it before passing to SignIn(int).
-            if (currentUser?.IsSuccess != true ||
-                currentUser.UserId is not int userId ||
-                userId <= 0)
-            {
-                MessageBox.Show(
-                    "Unable to identify the authenticated user.",
-                    "Authentication Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error
-                );
-
-                return;
-            }
-
-            // Store the verified database UserId.
-            services.GetRequiredService<CurrentSchoolUser>()
-                .SignIn(userId);
-
-            // =========================================
-            // 24. Open main dashboard
-            // =========================================
-
-            using var mainForm =
-                services.GetRequiredService<MainForm>();
-
-            mainForm.Text =
-                $"School Management System - {currentUser.FullName}";
-
-            WinFormsApp.Run(mainForm);
-
-            // Clear the local session after MainForm closes.
-            services.GetRequiredService<CurrentSchoolUser>()
-                .SignOut();
         }
 
         // =========================================

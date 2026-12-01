@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -16,11 +17,13 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class FinanceService : IFinanceService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     public FinanceService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
@@ -31,6 +34,7 @@ public sealed class FinanceService : IFinanceService
     public async Task<IReadOnlyList<FeeCategoryDto>>
         GetCategoriesAsync()
     {
+        await _permissionGuard.RequireAnyAsync("fees.view", "fees.manage", "payments.receive");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -49,6 +53,7 @@ public sealed class FinanceService : IFinanceService
         SaveFeeCategoryRequest request,
         int? categoryId = null)
     {
+        await _permissionGuard.RequireAnyAsync("fees.manage");
         string name = request.CategoryName?.Trim() ?? "";
 
         if (name.Length < 1 || name.Length > 100)
@@ -105,6 +110,7 @@ public sealed class FinanceService : IFinanceService
         int categoryId,
         bool active)
     {
+        await _permissionGuard.RequireAnyAsync("fees.manage");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -126,6 +132,7 @@ public sealed class FinanceService : IFinanceService
     public async Task<IReadOnlyList<FinanceOptionDto>>
         GetActiveEnrollmentsAsync()
     {
+        await _permissionGuard.RequireAnyAsync("fees.view", "fees.manage", "payments.receive");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -151,6 +158,7 @@ public sealed class FinanceService : IFinanceService
         CreateStudentFeeRequest request,
         int? createdBy = null)
     {
+        await _permissionGuard.RequireAnyAsync("fees.manage");
         if (request.EnrollmentId <= 0 ||
             request.FeeCategoryId <= 0)
         {
@@ -239,6 +247,7 @@ public sealed class FinanceService : IFinanceService
     public async Task<IReadOnlyList<StudentFeeDto>>
         GetFeesAsync(string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("fees.view", "fees.manage", "payments.receive");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -333,6 +342,7 @@ public sealed class FinanceService : IFinanceService
     public async Task<IReadOnlyList<FeePaymentDto>>
         GetPaymentsAsync(int? feeId = null)
     {
+        await _permissionGuard.RequireAnyAsync("fees.view", "fees.manage", "payments.receive");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -370,6 +380,7 @@ public sealed class FinanceService : IFinanceService
         RecordFeePaymentRequest request,
         int receivedBy)
     {
+        await _permissionGuard.RequireAnyAsync("payments.receive");
         if (request.FeeId <= 0 || receivedBy <= 0)
             throw new ArgumentException(
                 "A fee and authenticated receiving user are required.");
@@ -491,6 +502,7 @@ public sealed class FinanceService : IFinanceService
     public async Task<IReadOnlyList<FinanceTotalsDto>>
         GetTotalsAsync()
     {
+        await _permissionGuard.RequireAnyAsync("fees.view", "fees.manage", "payments.receive");
         var fees = await GetFeesAsync();
 
         return fees

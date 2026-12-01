@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Guardians.DTOs;
 using SchoolManagement.Application.Guardians.Interfaces;
@@ -11,17 +12,20 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class GuardianService : IGuardianService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _dbFactory;
 
     public GuardianService(
-        IDbContextFactory<SchoolDbContext> dbFactory)
+        IDbContextFactory<SchoolDbContext> dbFactory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _dbFactory = dbFactory;
     }
 
     public async Task<IReadOnlyList<GuardianDto>> SearchAsync(
         string? keyword = null)
     {
+        await _permissionGuard.RequireAnyAsync("guardians.manage");
         await using var db =
             await _dbFactory.CreateDbContextAsync();
 
@@ -53,6 +57,7 @@ public sealed class GuardianService : IGuardianService
     public async Task<IReadOnlyList<StudentGuardianDto>>
         GetStudentGuardiansAsync(int studentId)
     {
+        await _permissionGuard.RequireAnyAsync("guardians.manage");
         await using var db =
             await _dbFactory.CreateDbContextAsync();
 
@@ -75,6 +80,7 @@ public sealed class GuardianService : IGuardianService
     public async Task<int> CreateAsync(
         SaveGuardianRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("guardians.manage");
         Validate(request);
 
         await using var db =
@@ -101,6 +107,7 @@ public sealed class GuardianService : IGuardianService
         int guardianId,
         SaveGuardianRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("guardians.manage");
         Validate(request);
 
         await using var db =
@@ -129,6 +136,7 @@ public sealed class GuardianService : IGuardianService
         string relationship,
         bool isPrimary)
     {
+        await _permissionGuard.RequireAnyAsync("guardians.manage");
         if (string.IsNullOrWhiteSpace(relationship) ||
             relationship.Trim().Length > 50)
         {
@@ -183,6 +191,7 @@ public sealed class GuardianService : IGuardianService
         int studentId,
         int guardianId)
     {
+        await _permissionGuard.RequireAnyAsync("guardians.manage");
         await using var db =
             await _dbFactory.CreateDbContextAsync();
 
@@ -211,6 +220,7 @@ public sealed class GuardianService : IGuardianService
         int studentId,
         int guardianId)
     {
+        await _permissionGuard.RequireAnyAsync("guardians.manage");
         await using var db =
             await _dbFactory.CreateDbContextAsync();
 

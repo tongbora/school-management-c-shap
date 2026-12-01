@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Academics.DTOs;
 using SchoolManagement.Application.Academics.Interfaces;
@@ -9,17 +10,20 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class ClassSubjectService : IClassSubjectService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     public ClassSubjectService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<ClassSubjectDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("classes.view", "classes.manage", "academics.view");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.ClassSubjects.AsNoTracking();
@@ -58,6 +62,7 @@ public sealed class ClassSubjectService : IClassSubjectService
 
     public async Task<ClassSubjectDto?> GetByIdAsync(int id)
     {
+        await _permissionGuard.RequireAnyAsync("classes.view", "classes.manage", "academics.view");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.ClassSubjects
@@ -81,6 +86,7 @@ public sealed class ClassSubjectService : IClassSubjectService
     public async Task<IReadOnlyList<AcademicOptionDto>>
         GetClassesAsync()
     {
+        await _permissionGuard.RequireAnyAsync("classes.view", "classes.manage", "academics.view");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Classes
@@ -98,6 +104,7 @@ public sealed class ClassSubjectService : IClassSubjectService
     public async Task<IReadOnlyList<AcademicOptionDto>>
         GetSubjectsAsync()
     {
+        await _permissionGuard.RequireAnyAsync("classes.view", "classes.manage", "academics.view");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Subjects
@@ -113,6 +120,7 @@ public sealed class ClassSubjectService : IClassSubjectService
     public async Task<IReadOnlyList<AcademicOptionDto>>
         GetTeachersAsync()
     {
+        await _permissionGuard.RequireAnyAsync("classes.view", "classes.manage", "academics.view");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Teachers
@@ -128,6 +136,7 @@ public sealed class ClassSubjectService : IClassSubjectService
     public async Task<int> CreateAsync(
         SaveClassSubjectRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("classes.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         int academicYearId = await ValidateReferencesAsync(
@@ -161,6 +170,7 @@ public sealed class ClassSubjectService : IClassSubjectService
     public async Task UpdateAsync(
         int id, SaveClassSubjectRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("classes.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var entity = await db.ClassSubjects
@@ -216,6 +226,7 @@ public sealed class ClassSubjectService : IClassSubjectService
 
     public async Task DeleteAsync(int id)
     {
+        await _permissionGuard.RequireAnyAsync("classes.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var entity = await db.ClassSubjects

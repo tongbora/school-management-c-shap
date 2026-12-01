@@ -1,4 +1,4 @@
-﻿
+
 using SchoolManagement.Application.Academics.DTOs;
 using SchoolManagement.Application.Academics.Interfaces;
 
@@ -177,6 +177,8 @@ public sealed class AcademicYearListControl : UserControl
     {
         using var form = new AcademicYearEditForm(_service);
 
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
+
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadYearsAsync();
     }
@@ -193,6 +195,8 @@ public sealed class AcademicYearListControl : UserControl
 
         using var form = new AcademicYearEditForm(
             _service, year.AcademicYearId);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
 
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadYearsAsync();

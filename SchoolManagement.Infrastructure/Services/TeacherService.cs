@@ -1,4 +1,5 @@
-﻿using System;
+using SchoolManagement.Infrastructure.Security;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -13,17 +14,20 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class TeacherService : ITeacherService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     public TeacherService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<TeacherDto>> GetTeachersAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("teachers.view", "teachers.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.Teachers.AsNoTracking();
@@ -46,6 +50,7 @@ public sealed class TeacherService : ITeacherService
 
     public async Task<TeacherDto?> GetByIdAsync(int teacherId)
     {
+        await _permissionGuard.RequireAnyAsync("teachers.view", "teachers.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var teacher = await db.Teachers
@@ -59,6 +64,7 @@ public sealed class TeacherService : ITeacherService
     public async Task<int> CreateAsync(
         SaveTeacherRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("teachers.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -101,6 +107,7 @@ public sealed class TeacherService : ITeacherService
         int teacherId,
         SaveTeacherRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("teachers.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -142,6 +149,7 @@ public sealed class TeacherService : ITeacherService
 
     public async Task DeactivateAsync(int teacherId)
     {
+        await _permissionGuard.RequireAnyAsync("teachers.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var teacher = await db.Teachers
@@ -263,6 +271,7 @@ public sealed class TeacherService : ITeacherService
     public async Task<IReadOnlyList<DepartmentOptionDto>>
         GetDepartmentsAsync()
     {
+        await _permissionGuard.RequireAnyAsync("teachers.view", "teachers.manage");
         await using var db =
             await _factory.CreateDbContextAsync();
 

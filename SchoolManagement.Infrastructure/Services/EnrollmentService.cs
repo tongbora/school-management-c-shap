@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Enrollments.DTOs;
@@ -10,17 +11,20 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class EnrollmentService : IEnrollmentService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     public EnrollmentService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<EnrollmentDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("enrollments.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.Enrollments.AsNoTracking();
@@ -57,6 +61,7 @@ public sealed class EnrollmentService : IEnrollmentService
     public async Task<IReadOnlyList<EnrollmentOptionDto>>
         GetStudentsAsync()
     {
+        await _permissionGuard.RequireAnyAsync("enrollments.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Students
@@ -72,6 +77,7 @@ public sealed class EnrollmentService : IEnrollmentService
     public async Task<IReadOnlyList<EnrollmentOptionDto>>
         GetClassesAsync()
     {
+        await _permissionGuard.RequireAnyAsync("enrollments.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Classes
@@ -89,6 +95,7 @@ public sealed class EnrollmentService : IEnrollmentService
     public async Task<int> CreateAsync(
         CreateEnrollmentRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("enrollments.manage");
         if (request.StudentId <= 0 || request.ClassId <= 0)
             throw new ArgumentException(
                 "Select a student and class.");
@@ -174,6 +181,7 @@ public sealed class EnrollmentService : IEnrollmentService
     public async Task<int> TransferAsync(
         TransferEnrollmentRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("enrollments.manage");
         if (request.EnrollmentId <= 0 ||
             request.TargetClassId <= 0)
             throw new ArgumentException(
@@ -268,6 +276,7 @@ public sealed class EnrollmentService : IEnrollmentService
         string status,
         DateOnly endDate)
     {
+        await _permissionGuard.RequireAnyAsync("enrollments.manage");
         if (status != "Completed" && status != "Withdrawn")
             throw new ArgumentException(
                 "Status must be Completed or Withdrawn.");

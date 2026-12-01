@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -57,14 +57,15 @@ public sealed class TeacherListControl : UserControl
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            RowCount = 3,
+            RowCount = 4,
             ColumnCount = 1,
-            Padding = new Padding(12),
+            Padding = new Padding(0),
             BackColor = Color.FromArgb(248, 250, 252)
         };
 
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
         root.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 48));
+            new RowStyle(SizeType.Absolute, 66));
         root.RowStyles.Add(
             new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(
@@ -74,14 +75,18 @@ public sealed class TeacherListControl : UserControl
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false
+            WrapContents = false,
+            AutoScroll = true,
+            BackColor = Color.White
         };
 
-        txtSearch.Width = 220;
+        txtSearch.Width = 275;
+        txtSearch.Margin = new Padding(8, 12, 8, 5);
+        txtSearch.Font = new Font("Segoe UI", 11);
         txtSearch.PlaceholderText =
             "Search teacher code or name...";
 
-        ConfigureButton(btnAdd, "Add");
+        ConfigureButton(btnAdd, "Add Teacher");
         ConfigureButton(btnEdit, "Edit");
         ConfigureButton(btnDeactivate, "Deactivate");
         ConfigureButton(btnRefresh, "Refresh");
@@ -119,9 +124,10 @@ public sealed class TeacherListControl : UserControl
         lblCount.Dock = DockStyle.Fill;
         lblCount.TextAlign = ContentAlignment.MiddleLeft;
 
-        root.Controls.Add(toolbar, 0, 0);
-        root.Controls.Add(grid, 0, 1);
-        root.Controls.Add(lblCount, 0, 2);
+        root.Controls.Add(SchoolManagement.Desktop.Design.ModuleVisuals.ListSummary(grid, "teachers", "Teachers"), 0, 0);
+        root.Controls.Add(toolbar, 0, 1);
+        root.Controls.Add(grid, 0, 2);
+        root.Controls.Add(lblCount, 0, 3);
 
         Controls.Add(root);
 
@@ -148,8 +154,9 @@ public sealed class TeacherListControl : UserControl
         Button button, string text)
     {
         button.Text = text;
-        button.Width = text == "Deactivate" ? 100 : 78;
-        button.Height = 30;
+        button.Width = text == "Deactivate" ? 116 : text == "Add Teacher" ? 130 : 90;
+        button.Height = 38;
+        button.Margin = new Padding(4,8,4,4);
         button.BackColor = Color.FromArgb(37, 99, 235);
         button.ForeColor = Color.White;
         button.FlatStyle = FlatStyle.Flat;
@@ -210,6 +217,8 @@ public sealed class TeacherListControl : UserControl
     {
         using var form = new TeacherEditForm(_service);
 
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
+
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadTeachersAsync();
     }
@@ -227,6 +236,8 @@ public sealed class TeacherListControl : UserControl
         using var form = new TeacherEditForm(
             _service,
             teacher.TeacherId);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
 
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadTeachersAsync();

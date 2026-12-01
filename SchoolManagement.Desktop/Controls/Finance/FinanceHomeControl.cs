@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Drawing;
 using System.Linq;
@@ -27,6 +27,7 @@ public sealed class FinanceHomeControl : UserControl
     private readonly Label lblFees = new();
     private readonly Label lblPayments = new();
     private readonly Label lblTotals = new();
+    private Label[]? financeValues;
 
     private bool _busy;
 
@@ -65,14 +66,14 @@ public sealed class FinanceHomeControl : UserControl
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(20),
+            Padding = new Padding(0),
             ColumnCount = 1,
             RowCount = 2,
             BackColor = Background
         };
 
         root.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 78));
+            new RowStyle(SizeType.Absolute, 150));
 
         root.RowStyles.Add(
             new RowStyle(SizeType.Percent, 100));
@@ -81,10 +82,11 @@ public sealed class FinanceHomeControl : UserControl
         {
             Dock = DockStyle.Fill,
             BackColor = Color.White,
-            Padding = new Padding(18)
+            Padding = new Padding(0)
         };
 
-        lblTotals.Dock = DockStyle.Fill;
+        lblTotals.Dock = DockStyle.Bottom;
+        lblTotals.Height = 26;
         lblTotals.TextAlign =
             ContentAlignment.MiddleLeft;
         lblTotals.ForeColor = TextColor;
@@ -92,6 +94,10 @@ public sealed class FinanceHomeControl : UserControl
             "Segoe UI", 11, FontStyle.Bold);
         lblTotals.Text = "Loading finance summary...";
 
+        var cards = SchoolManagement.Desktop.Design.ModuleVisuals.SummaryCards(new[] { "Assigned fees", "Paid", "Outstanding" }, out var values);
+        financeValues = values;
+        foreach (var value in values) value.Font = new Font("Segoe UI", 12, FontStyle.Bold);
+        summary.Controls.Add(cards);
         summary.Controls.Add(lblTotals);
 
         tabs.Dock = DockStyle.Fill;
@@ -370,6 +376,13 @@ public sealed class FinanceHomeControl : UserControl
             lblPayments.Text =
                 $"{payments.Count} payment record(s)";
 
+            if (financeValues != null)
+            {
+                financeValues[0].Text = string.Join(Environment.NewLine, totals.Select(x => $"{x.CurrencyCode} {x.Assigned:N2}"));
+                financeValues[1].Text = string.Join(Environment.NewLine, totals.Select(x => $"{x.CurrencyCode} {x.Paid:N2}"));
+                financeValues[2].Text = string.Join(Environment.NewLine, totals.Select(x => $"{x.CurrencyCode} {x.Outstanding:N2}"));
+                if (totals.Count == 0) foreach (var value in financeValues) value.Text = "—";
+            }
             lblTotals.Text = totals.Count == 0
                 ? "No fees assigned yet"
                 : string.Join(
@@ -447,6 +460,8 @@ public sealed class FinanceHomeControl : UserControl
 
         AddDialogField(fields,
             "Description", description, 90);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(dialog);
 
         if (dialog.ShowDialog(this) != DialogResult.OK)
             return;
@@ -588,6 +603,8 @@ public sealed class FinanceHomeControl : UserControl
                 "Description",
                 description, 48);
 
+            SchoolManagement.Desktop.Design.SchoolTheme.Apply(dialog);
+
             if (dialog.ShowDialog(this) != DialogResult.OK)
                 return;
 
@@ -669,6 +686,8 @@ public sealed class FinanceHomeControl : UserControl
 
         AddDialogField(fields,
             "Note", note, 48);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(dialog);
 
         if (dialog.ShowDialog(this) != DialogResult.OK)
             return;

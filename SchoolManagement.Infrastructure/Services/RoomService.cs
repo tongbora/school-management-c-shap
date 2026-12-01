@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Academics.DTOs;
 using SchoolManagement.Application.Academics.Interfaces;
@@ -9,14 +10,19 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class RoomService : IRoomService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
-    public RoomService(IDbContextFactory<SchoolDbContext> factory)
-        => _factory = factory;
+    public RoomService(IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
+    {
+        _factory = factory;
+        _permissionGuard = permissionGuard;
+    }
 
     public async Task<IReadOnlyList<RoomDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
         var query = db.Rooms.AsNoTracking();
 
@@ -42,6 +48,7 @@ public sealed class RoomService : IRoomService
 
     public async Task<RoomDto?> GetByIdAsync(int id)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Rooms.AsNoTracking()
@@ -55,6 +62,7 @@ public sealed class RoomService : IRoomService
 
     public async Task<int> CreateAsync(SaveRoomRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
         await using var db = await _factory.CreateDbContextAsync();
 
@@ -81,6 +89,7 @@ public sealed class RoomService : IRoomService
 
     public async Task UpdateAsync(int id, SaveRoomRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
         await using var db = await _factory.CreateDbContextAsync();
 
@@ -114,6 +123,7 @@ public sealed class RoomService : IRoomService
 
     public async Task SetActiveAsync(int id, bool active)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var room = await db.Rooms.FindAsync(id)

@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Academics.DTOs;
 using SchoolManagement.Application.Academics.Interfaces;
@@ -9,16 +10,19 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class SubjectService : ISubjectService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
-    public SubjectService(IDbContextFactory<SchoolDbContext> factory)
+    public SubjectService(IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<SubjectDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.Subjects.AsNoTracking();
@@ -45,6 +49,7 @@ public sealed class SubjectService : ISubjectService
 
     public async Task<SubjectDto?> GetByIdAsync(int id)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Subjects
@@ -62,6 +67,7 @@ public sealed class SubjectService : ISubjectService
     public async Task<int> CreateAsync(
         SaveSubjectRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -89,6 +95,7 @@ public sealed class SubjectService : ISubjectService
     public async Task UpdateAsync(
         int id, SaveSubjectRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -117,6 +124,7 @@ public sealed class SubjectService : ISubjectService
 
     public async Task SetActiveAsync(int id, bool isActive)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var subject = await db.Subjects

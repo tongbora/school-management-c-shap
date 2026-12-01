@@ -1,4 +1,4 @@
-﻿
+
 using System.Drawing;
 using System.Windows.Forms;
 using SchoolManagement.Application.Academics.DTOs;
@@ -243,6 +243,8 @@ public sealed class ClassSubjectListControl : UserControl
 
         using var form = new ClassSubjectEditForm(_service);
 
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
+
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadAssignmentsAsync();
     }
@@ -263,6 +265,8 @@ public sealed class ClassSubjectListControl : UserControl
         using var form = new ClassSubjectEditForm(
             _service,
             assignment.ClassSubjectId);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
 
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadAssignmentsAsync();

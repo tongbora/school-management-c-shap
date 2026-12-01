@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Attendance.DTOs;
@@ -11,6 +12,7 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class AttendanceService : IAttendanceService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     private static readonly string[] ValidStatuses =
@@ -24,14 +26,16 @@ public sealed class AttendanceService : IAttendanceService
     };
 
     public AttendanceService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<AttendanceOptionDto>>
         GetClassesAsync()
     {
+        await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Classes
@@ -51,6 +55,7 @@ public sealed class AttendanceService : IAttendanceService
             DateOnly date,
             string session)
     {
+        await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
         ValidateSession(session);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -83,6 +88,7 @@ public sealed class AttendanceService : IAttendanceService
     public async Task SaveBatchAsync(
         SaveAttendanceBatchRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("attendance.manage");
         ValidateSession(request.SessionName);
 
         if (request.Marks is null || request.Marks.Count == 0)
@@ -194,6 +200,7 @@ public sealed class AttendanceService : IAttendanceService
     public async Task<IReadOnlyList<AttendanceHistoryDto>>
         GetHistoryAsync(string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.Attendances.AsNoTracking();
@@ -232,6 +239,7 @@ public sealed class AttendanceService : IAttendanceService
         DateOnly date,
         string session)
     {
+        await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
         ValidateSession(session);
 
         await using var db = await _factory.CreateDbContextAsync();

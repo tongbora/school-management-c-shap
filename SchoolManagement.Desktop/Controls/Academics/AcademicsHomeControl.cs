@@ -1,4 +1,4 @@
-﻿
+
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -71,6 +71,11 @@ public sealed class AcademicsHomeControl : UserControl
             new ClassSubjectListControl(classSubjectService));
 
 
+        // Keep every existing tab; show Classes first as in the design reference.
+        var classes = tabs.TabPages.Cast<TabPage>().First(p => p.Text == "Classes");
+        tabs.TabPages.Remove(classes);
+        tabs.TabPages.Insert(0, classes);
+        tabs.SelectedTab = classes;
         Controls.Add(tabs);
     }
 

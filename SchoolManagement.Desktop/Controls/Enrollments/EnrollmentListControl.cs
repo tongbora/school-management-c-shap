@@ -1,4 +1,4 @@
-﻿
+
 using System.Drawing;
 using System.Windows.Forms;
 using SchoolManagement.Application.Enrollments.DTOs;
@@ -60,14 +60,15 @@ public sealed class EnrollmentListControl : UserControl
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            RowCount = 3,
+            RowCount = 4,
             ColumnCount = 1,
-            Padding = new Padding(12),
+            Padding = new Padding(0),
             BackColor = Color.FromArgb(248, 250, 252)
         };
 
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
         root.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 52));
+            new RowStyle(SizeType.Absolute, 66));
 
         root.RowStyles.Add(
             new RowStyle(SizeType.Percent, 100));
@@ -79,10 +80,13 @@ public sealed class EnrollmentListControl : UserControl
         {
             Dock = DockStyle.Fill,
             WrapContents = false,
+            BackColor = Color.White,
             AutoScroll = true
         };
 
-        txtSearch.Width = 210;
+        txtSearch.Width = 275;
+        txtSearch.Margin = new Padding(8, 12, 8, 5);
+        txtSearch.Font = new Font("Segoe UI", 11);
         txtSearch.PlaceholderText = "Search student or class...";
 
         StyleButton(btnEnroll, "Enroll Student", 125);
@@ -122,9 +126,10 @@ public sealed class EnrollmentListControl : UserControl
         lblCount.ForeColor = Color.DimGray;
         lblCount.TextAlign = ContentAlignment.MiddleLeft;
 
-        root.Controls.Add(toolbar, 0, 0);
-        root.Controls.Add(grid, 0, 1);
-        root.Controls.Add(lblCount, 0, 2);
+        root.Controls.Add(SchoolManagement.Desktop.Design.ModuleVisuals.ListSummary(grid, "enrollments", "Enrollments"), 0, 0);
+        root.Controls.Add(toolbar, 0, 1);
+        root.Controls.Add(grid, 0, 2);
+        root.Controls.Add(lblCount, 0, 3);
         Controls.Add(root);
 
         btnEnroll.Click += async (_, _) => await EnrollAsync();
@@ -144,7 +149,8 @@ public sealed class EnrollmentListControl : UserControl
     {
         button.Text = text;
         button.Width = width;
-        button.Height = 32;
+        button.Height = 38;
+        button.Margin = new Padding(4,8,4,4);
         button.BackColor = Color.FromArgb(37, 99, 235);
         button.ForeColor = Color.White;
         button.FlatStyle = FlatStyle.Flat;
@@ -217,6 +223,8 @@ public sealed class EnrollmentListControl : UserControl
 
         using var form = new EnrollmentEditForm(_service);
 
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
+
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadEnrollmentsAsync();
     }
@@ -235,6 +243,8 @@ public sealed class EnrollmentListControl : UserControl
 
         using var form = new TransferEnrollmentForm(
             _service, selected);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
 
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadEnrollmentsAsync();

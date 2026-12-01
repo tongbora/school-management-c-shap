@@ -26,7 +26,7 @@ public sealed class LoginForm : Form
 
         Text = "School Management - Login";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(460, 390);
+        ClientSize = new Size(780, 490);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Font = new Font("Segoe UI", 10F);
@@ -34,40 +34,40 @@ public sealed class LoginForm : Form
 
         var title = new Label
         {
-            Text = "School Management System",
+            Text = "Welcome back",
             Font = new Font("Segoe UI", 17F, FontStyle.Bold),
             ForeColor = Color.FromArgb(30, 58, 95),
-            Location = new Point(35, 30),
-            Size = new Size(390, 50),
-            TextAlign = ContentAlignment.MiddleCenter
+            Location = new Point(320, 35),
+            Size = new Size(420, 50),
+            TextAlign = ContentAlignment.MiddleLeft
         };
 
         var usernameLabel = new Label
         {
             Text = "Username",
-            Location = new Point(50, 105),
+            Location = new Point(330, 125),
             AutoSize = true
         };
 
-        txtUsername.Location = new Point(50, 135);
-        txtUsername.Size = new Size(360, 30);
+        txtUsername.Location = new Point(342, 158);
+        txtUsername.Size = new Size(396, 30);
         txtUsername.MaxLength = 100;
 
         var passwordLabel = new Label
         {
             Text = "Password",
-            Location = new Point(50, 185),
+            Location = new Point(330, 220),
             AutoSize = true
         };
 
-        txtPassword.Location = new Point(50, 215);
-        txtPassword.Size = new Size(360, 30);
+        txtPassword.Location = new Point(342, 253);
+        txtPassword.Size = new Size(396, 30);
         txtPassword.UseSystemPasswordChar = true;
 
         var showPassword = new CheckBox
         {
             Text = "Show password",
-            Location = new Point(50, 260),
+            Location = new Point(330, 310),
             AutoSize = true
         };
 
@@ -77,13 +77,13 @@ public sealed class LoginForm : Form
                 !showPassword.Checked;
         };
 
-        lblError.Location = new Point(50, 290);
-        lblError.Size = new Size(360, 35);
+        lblError.Location = new Point(330, 345);
+        lblError.Size = new Size(420, 54);
         lblError.ForeColor = Color.Firebrick;
 
         btnLogin.Text = "Login";
-        btnLogin.Location = new Point(50, 335);
-        btnLogin.Size = new Size(360, 42);
+        btnLogin.Location = new Point(330, 411);
+        btnLogin.Size = new Size(420, 48);
         btnLogin.BackColor = Color.FromArgb(37, 99, 235);
         btnLogin.ForeColor = Color.White;
         btnLogin.FlatStyle = FlatStyle.Flat;
@@ -103,6 +103,14 @@ public sealed class LoginForm : Form
             btnLogin
         });
 
+        Controls.Add(new Label { Text = "Sign in to access your school workspace.", Location = new Point(330, 88), Size = new Size(420, 25), ForeColor = AuthVisuals.Muted });
+        usernameLabel.ForeColor = AuthVisuals.Ink;
+        passwordLabel.ForeColor = AuthVisuals.Ink;
+        showPassword.ForeColor = AuthVisuals.Muted;
+        AuthVisuals.AddBrand(this, ClientSize.Height);
+        AuthVisuals.StyleField(this, txtUsername, "Enter username");
+        AuthVisuals.StyleField(this, txtPassword, "Enter password");
+        AuthVisuals.StyleButton(btnLogin);
         AcceptButton = btnLogin;
     }
 

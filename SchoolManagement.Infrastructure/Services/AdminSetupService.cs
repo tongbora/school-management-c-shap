@@ -69,89 +69,97 @@ public sealed class AdminSetupService
                 "Password must contain 12 to 128 characters.");
         }
 
-        // Begin database transaction
-        await using var transaction =
-            await _db.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable);
+        var strategy = _db.Database.CreateExecutionStrategy();
 
-        // Acquire SQL Server application lock
-        var connection = _db.Database.GetDbConnection();
-
-        using (var command = connection.CreateCommand())
+        await strategy.ExecuteAsync(async () =>
         {
-            command.Transaction =
-                transaction.GetDbTransaction();
+            // Reset tracked entities before each retry
+            _db.ChangeTracker.Clear();
 
-            command.CommandText = """
-                DECLARE @result INT;
+            // Begin database transaction
+            await using var transaction =
+                await _db.Database.BeginTransactionAsync(
+                    IsolationLevel.Serializable);
 
-                EXEC @result = sys.sp_getapplock
-                    @Resource = N'SchoolManagement.InitialAdminSetup',
-                    @LockMode = 'Exclusive',
-                    @LockOwner = 'Transaction',
-                    @LockTimeout = 10000;
+            // Acquire SQL Server application lock
+            var connection = _db.Database.GetDbConnection();
 
-                SELECT @result;
-                """;
+            using (var command = connection.CreateCommand())
+            {
+                command.Transaction =
+                    transaction.GetDbTransaction();
 
-            var result = await command.ExecuteScalarAsync();
+                command.CommandText = """
+                    DECLARE @result INT;
 
-            if (result == null || result == DBNull.Value ||
-                Convert.ToInt32(result) < 0)
+                    EXEC @result = sys.sp_getapplock
+                        @Resource = N'SchoolManagement.InitialAdminSetup',
+                        @LockMode = 'Exclusive',
+                        @LockOwner = 'Transaction',
+                        @LockTimeout = 10000;
+
+                    SELECT @result;
+                    """;
+
+                var result = await command.ExecuteScalarAsync();
+
+                if (result == null || result == DBNull.Value ||
+                    Convert.ToInt32(result) < 0)
+                {
+                    throw new InvalidOperationException(
+                        "Administrator setup is currently unavailable.");
+                }
+            }
+
+            // Only allow setup when there are no users
+            if (await _db.Users.AnyAsync())
             {
                 throw new InvalidOperationException(
-                    "Administrator setup is currently unavailable.");
+                    "Initial administrator setup is already complete.");
             }
-        }
 
-        // Only allow setup when there are no users
-        if (await _db.Users.AnyAsync())
-        {
-            throw new InvalidOperationException(
-                "Initial administrator setup is already complete.");
-        }
+            // Find Administrator role
+            var administratorRole = await _db.Roles
+                .SingleOrDefaultAsync(
+                    r => r.RoleName == "Administrator" &&
+                         r.IsActive);
 
-        // Find Administrator role
-        var administratorRole = await _db.Roles
-            .SingleOrDefaultAsync(
-                r => r.RoleName == "Administrator" &&
-                     r.IsActive);
+            if (administratorRole is null)
+            {
+                throw new InvalidOperationException(
+                    "Active Administrator role was not found.");
+            }
 
-        if (administratorRole is null)
-        {
-            throw new InvalidOperationException(
-                "Active Administrator role was not found.");
-        }
+            // Create user
+            var user = new User
+            {
+                FullName = fullName,
+                Username = username,
+                Email = string.IsNullOrWhiteSpace(email)
+                    ? null
+                    : email,
+                IsActive = true,
+                MustChangePassword = false,
+                CreatedAt = DateTime.UtcNow,
+                PasswordHash = string.Empty
+            };
 
-        // Create user
-        var user = new User
-        {
-            FullName = fullName,
-            Username = username,
-            Email = string.IsNullOrWhiteSpace(email)
-                ? null
-                : email,
-            IsActive = true,
-            MustChangePassword = false,
-            CreatedAt = DateTime.UtcNow,
-            PasswordHash = string.Empty
-        };
+            // Securely hash password
+            user.PasswordHash =
+                _passwordService.HashPassword(
+                    user,
+                    request.Password);
 
-        // Securely hash password
-        user.PasswordHash =
-            _passwordService.HashPassword(
-                user,
-                request.Password);
+            // Assign Administrator role
+            user.Roles.Add(administratorRole);
 
-        // Assign Administrator role
-        user.Roles.Add(administratorRole);
+            // Save user and role relationship
+            _db.Users.Add(user);
 
-        // Save user and role relationship
-        _db.Users.Add(user);
+            await _db.SaveChangesAsync();
 
-        await _db.SaveChangesAsync();
-
-        // Commit transaction
-        await transaction.CommitAsync();
+            // Commit transaction
+            await transaction.CommitAsync();
+        });
     }
 }

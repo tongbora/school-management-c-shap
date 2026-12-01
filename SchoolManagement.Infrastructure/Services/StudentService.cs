@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Students.DTOs;
 using SchoolManagement.Application.Students.Interfaces;
@@ -9,17 +10,20 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class StudentService : IStudentService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _dbFactory;
 
     public StudentService(
-        IDbContextFactory<SchoolDbContext> dbFactory)
+        IDbContextFactory<SchoolDbContext> dbFactory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _dbFactory = dbFactory;
     }
 
     public async Task<IReadOnlyList<StudentDto>> GetStudentsAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("students.view", "students.create", "students.edit", "students.deactivate");
         await using var db = await _dbFactory.CreateDbContextAsync();
 
         var query = db.Students.AsNoTracking();
@@ -52,6 +56,7 @@ public sealed class StudentService : IStudentService
 
     public async Task<StudentDto?> GetByIdAsync(int studentId)
     {
+        await _permissionGuard.RequireAnyAsync("students.view", "students.create", "students.edit", "students.deactivate");
         await using var db = await _dbFactory.CreateDbContextAsync();
 
         return await db.Students
@@ -75,6 +80,7 @@ public sealed class StudentService : IStudentService
     public async Task<int> CreateAsync(
         SaveStudentRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("students.create");
         ValidateRequest(request);
 
         await using var db = await _dbFactory.CreateDbContextAsync();
@@ -113,6 +119,7 @@ public sealed class StudentService : IStudentService
         int studentId,
         SaveStudentRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("students.edit");
         ValidateRequest(request);
 
         await using var db = await _dbFactory.CreateDbContextAsync();
@@ -148,6 +155,7 @@ public sealed class StudentService : IStudentService
 
     public async Task DeactivateAsync(int studentId)
     {
+        await _permissionGuard.RequireAnyAsync("students.deactivate");
         await using var db = await _dbFactory.CreateDbContextAsync();
 
         var student = await db.Students.FindAsync(studentId);

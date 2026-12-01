@@ -1,4 +1,4 @@
-﻿
+
 using SchoolManagement.Application.Students.DTOs;
 using SchoolManagement.Application.Students.Interfaces;
 using System.Drawing;
@@ -192,6 +192,7 @@ public sealed class StudentEditForm : Form
             Multiselect = false,
             CheckFileExists = true
         };
+
 
         if (dialog.ShowDialog(this) != DialogResult.OK)
             return;

@@ -1,8 +1,10 @@
-﻿
+using SchoolManagement.Desktop.Security;
+
 using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using SchoolManagement.Desktop.Design;
 
 // =========================================
 // Application service interfaces
@@ -40,6 +42,7 @@ public partial class MainForm : Form
     // Application services
     // =========================================
 
+    private readonly CurrentSchoolUser _session;
     private readonly IDashboardService _dashboardService;
     private readonly IStudentService _studentService;
     private readonly IEnrollmentService _enrollmentService;
@@ -67,6 +70,44 @@ public partial class MainForm : Form
     private readonly Panel contentPanel = new();
 
     private readonly Label pageTitle = new();
+    private readonly Label profileLabel = new();
+    private readonly Label sidebarProfile = new();
+    private readonly Label dashboardSubtitle = new();
+    private readonly Dictionary<string, Button> navigationButtons = new();
+
+    public bool LogoutRequested { get; private set; }
+
+    private void RequestLogout()
+    {
+        if (MessageBox.Show(this,
+                "Are you sure you want to log out of the system?",
+                "Confirm Logout", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
+            != DialogResult.Yes)
+            return;
+
+        LogoutRequested = true;
+        Close();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel)
+            LogoutRequested = false;
+    }
+
+    public void SetDisplayName(string? name)
+    {
+        profileLabel.Text = string.IsNullOrWhiteSpace(name) ? "Signed in" : name;
+        sidebarProfile.Text = profileLabel.Text + "\nSigned in";
+    }
+
+    private void SelectMenu(string title)
+    {
+        foreach (var item in navigationButtons)
+            item.Value.BackColor = item.Key == title ? SchoolTheme.Blue : SchoolTheme.Navy;
+    }
 
     // =========================================
     // Constructor
@@ -87,9 +128,11 @@ public partial class MainForm : Form
         IExamService examService,
         IGradeService gradeService,
         IFinanceService financeService,
-        IUserAdministrationService userAdministrationService)
+        IUserAdministrationService userAdministrationService,
+        CurrentSchoolUser session)
     {
         InitializeComponent();
+        _session = session;
 
         // Dashboard
         _dashboardService = dashboardService;
@@ -136,7 +179,7 @@ public partial class MainForm : Form
         MinimumSize = new Size(1000, 650);
 
         BuildLayout();
-        ShowDashboard();
+        OpenFirstAllowedPage();
     }
 
     // =========================================
@@ -157,15 +200,15 @@ public partial class MainForm : Form
         sidebar.Width = 230;
 
         sidebar.BackColor =
-            Color.FromArgb(24, 52, 86);
+            SchoolTheme.Navy;
 
         // =========================================
         // Header
         // =========================================
 
         header.Dock = DockStyle.Top;
-        header.Height = 70;
-        header.BackColor = Color.White;
+        header.Height = 82;
+        header.BackColor = SchoolTheme.Canvas;
 
         pageTitle.Text = "Dashboard";
 
@@ -182,7 +225,79 @@ public partial class MainForm : Form
         pageTitle.Padding =
             new Padding(24, 15, 0, 0);
 
-        header.Controls.Add(pageTitle);
+        var heading = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24,10,0,6) };
+        pageTitle.Dock = DockStyle.Top;
+        pageTitle.Height = 37;
+        pageTitle.Padding = Padding.Empty;
+        dashboardSubtitle.Text = "Overview of your school management system";
+        dashboardSubtitle.Dock = DockStyle.Fill;
+        dashboardSubtitle.ForeColor = SchoolTheme.Muted;
+        dashboardSubtitle.Font = new Font("Segoe UI",10);
+        heading.Controls.Add(dashboardSubtitle); heading.Controls.Add(pageTitle);
+        var profile = new Panel { Dock = DockStyle.Right, Width = 202, BackColor = Color.White, Padding = new Padding(8) };
+        profileLabel.Dock = DockStyle.Fill;
+        profileLabel.TextAlign = ContentAlignment.MiddleLeft;
+        profileLabel.Font = new Font("Segoe UI", 11, FontStyle.Bold);
+        profileLabel.ForeColor = SchoolTheme.Navy;
+        profileLabel.Text = "Signed in";
+        profileLabel.AutoEllipsis = true;
+        var profileIcon = new PictureBox { Dock = DockStyle.Left, Width = 46, SizeMode = PictureBoxSizeMode.CenterImage, Image = SchoolTheme.Icon("Teachers", SchoolTheme.Blue, 34) };
+        profileIcon.Disposed += (_, _) => profileIcon.Image?.Dispose();
+        var profileMenu = new ContextMenuStrip
+        {
+            Font = new Font("Segoe UI", 10),
+            BackColor = Color.White,
+            ForeColor = SchoolTheme.Ink,
+            ShowImageMargin = true
+        };
+        var logoutIcon = SchoolTheme.Icon("Deactivate", Color.Firebrick, 18);
+        var logoutItem = new ToolStripMenuItem("Logout", logoutIcon)
+        {
+            ForeColor = Color.Firebrick
+        };
+        logoutItem.Click += (_, _) => RequestLogout();
+        profileMenu.Items.Add(logoutItem);
+        Disposed += (_, _) =>
+        {
+            profileMenu.Dispose();
+            logoutIcon.Dispose();
+        };
+
+        var dropdownButton = new Button
+        {
+            Text = "▾",
+            Dock = DockStyle.Right,
+            Width = 30,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            ForeColor = SchoolTheme.Navy,
+            Font = new Font("Segoe UI", 12, FontStyle.Bold),
+            Cursor = Cursors.Hand,
+            AccessibleName = "Open account menu",
+            TabStop = true
+        };
+        dropdownButton.FlatAppearance.BorderSize = 0;
+        dropdownButton.FlatAppearance.MouseOverBackColor = SchoolTheme.Canvas;
+
+        void OpenProfileMenu(object? sender, EventArgs e)
+        {
+            profileMenu.Show(profile, new Point(0, profile.Height));
+        }
+
+        profile.Cursor = Cursors.Hand;
+        profileLabel.Cursor = Cursors.Hand;
+        profileIcon.Cursor = Cursors.Hand;
+        profile.Click += OpenProfileMenu;
+        profileLabel.Click += OpenProfileMenu;
+        profileIcon.Click += OpenProfileMenu;
+        dropdownButton.Click += OpenProfileMenu;
+        profile.Controls.Add(profileLabel);
+        profile.Controls.Add(dropdownButton);
+        profile.Controls.Add(profileIcon);
+        SchoolTheme.Round(profile,12);
+        var profileHost = new Panel { Dock = DockStyle.Right, Width = 226, Padding = new Padding(8,12,16,12) };
+        profile.Dock = DockStyle.Fill; profileHost.Controls.Add(profile);
+        header.Controls.Add(heading); header.Controls.Add(profileHost);
 
         // =========================================
         // Content area
@@ -191,7 +306,7 @@ public partial class MainForm : Form
         contentPanel.Dock = DockStyle.Fill;
 
         contentPanel.BackColor =
-            Color.FromArgb(245, 247, 251);
+            SchoolTheme.Canvas;
 
         // =========================================
         // Sidebar menu
@@ -208,12 +323,12 @@ public partial class MainForm : Form
             AutoScroll = true,
 
             Padding = new Padding(
-                10, 20, 10, 10)
+                10, 12, 10, 10)
         };
 
         var logo = new Label
         {
-            Text = "SCHOOL SYSTEM",
+            Text = "SCHOOL\nMANAGEMENT SYSTEM",
 
             ForeColor = Color.White,
 
@@ -222,13 +337,16 @@ public partial class MainForm : Form
                 15,
                 FontStyle.Bold),
 
-            Width = 195,
-            Height = 65,
+            Width = 200,
+            Height = 66,
 
             TextAlign =
                 ContentAlignment.MiddleCenter
         };
 
+        var brandIcon = new PictureBox { Image = SchoolTheme.Icon("Academics", Color.FromArgb(245,206,117), 42), SizeMode = PictureBoxSizeMode.CenterImage, Width = 200, Height = 48 };
+        brandIcon.Disposed += (_,_) => brandIcon.Image?.Dispose();
+        menu.Controls.Add(brandIcon);
         menu.Controls.Add(logo);
 
         // =========================================
@@ -293,7 +411,17 @@ public partial class MainForm : Form
         // Add sidebar
         // =========================================
 
-        sidebar.Controls.Add(menu);
+        var account = new Panel { Dock = DockStyle.Bottom, Height = 65, BackColor = Color.FromArgb(12,37,63), Padding = new Padding(12,7,8,7) };
+        sidebarProfile.Text = "Signed in";
+        sidebarProfile.Dock = DockStyle.Fill;
+        sidebarProfile.ForeColor = Color.White;
+        sidebarProfile.Font = new Font("Segoe UI",10,FontStyle.Bold);
+        sidebarProfile.TextAlign = ContentAlignment.MiddleLeft;
+        sidebarProfile.AutoEllipsis = true;
+        var accountIcon = new PictureBox { Dock = DockStyle.Left, Width = 42, SizeMode = PictureBoxSizeMode.CenterImage, Image = SchoolTheme.Icon("Teachers",Color.White,28) };
+        accountIcon.Disposed += (_,_) => accountIcon.Image?.Dispose();
+        account.Controls.Add(sidebarProfile); account.Controls.Add(accountIcon);
+        sidebar.Controls.Add(menu); sidebar.Controls.Add(account);
 
         // =========================================
         // Add layout panels
@@ -310,18 +438,47 @@ public partial class MainForm : Form
     // Sidebar menu button helper
     // =========================================
 
-    private static void AddMenuButton(
+    private bool CanOpen(string key) => key switch
+    {
+        "Dashboard" => _session.HasAny("dashboard.view"),
+        "Students" => _session.HasAny("students.view", "students.create", "students.edit", "students.deactivate"),
+        "Teachers" => _session.HasAny("teachers.view", "teachers.manage"),
+        "Enrollments" => _session.HasAny("enrollments.manage"),
+        "Academics" => _session.HasAny("academics.view", "academics.manage", "classes.view", "classes.manage"),
+        "Attendance" => _session.HasAny("attendance.view", "attendance.manage"),
+        "Examinations" => _session.HasAny("grades.view", "grades.manage"),
+        "Finance" => _session.HasAny("fees.view", "fees.manage", "payments.receive"),
+        "Users & Permissions" => _session.HasAny("users.manage") && _session.HasAny("roles.manage"),
+        _ => false
+    };
+
+    private void OpenFirstAllowedPage()
+    {
+        var pages = new (string Key, Action Open)[] {
+            ("Dashboard", ShowDashboard), ("Students", ShowStudents), ("Enrollments", ShowEnrollments),
+            ("Teachers", ShowTeachers), ("Academics", ShowAcademics), ("Attendance", ShowAttendance),
+            ("Examinations", ShowExaminations), ("Finance", ShowFinance), ("Users & Permissions", ShowUserAdministration)
+        };
+        foreach (var page in pages)
+            if (CanOpen(page.Key)) { page.Open(); return; }
+        pageTitle.Text = "No module access";
+        dashboardSubtitle.Text = "Ask your administrator to assign access permissions.";
+        dashboardSubtitle.Visible = true;
+    }
+
+    private void AddMenuButton(
         FlowLayoutPanel menu,
         string title,
         bool enabled,
         Action? onClick)
     {
+        if (!CanOpen(title)) return;
         var button = new Button
         {
             Text = title,
 
-            Width = 195,
-            Height = 45,
+            Width = 200,
+            Height = 40,
 
             Margin =
                 new Padding(0, 4, 0, 4),
@@ -335,7 +492,7 @@ public partial class MainForm : Form
                 new Padding(15, 0, 0, 0),
 
             BackColor =
-                Color.FromArgb(30, 65, 105),
+                SchoolTheme.Navy,
 
             ForeColor = Color.White,
 
@@ -347,6 +504,16 @@ public partial class MainForm : Form
         };
 
         button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(32,74,116);
+        button.Font = new Font("Segoe UI", 11, FontStyle.Regular);
+        button.Image = SchoolTheme.Icon(title, Color.White);
+        button.ImageAlign = ContentAlignment.MiddleLeft;
+        button.TextImageRelation = TextImageRelation.ImageBeforeText;
+        button.Text = "  " + title;
+        button.UseMnemonic = false;
+        button.Disposed += (_,_) => button.Image?.Dispose();
+        SchoolTheme.Round(button, 8);
+        navigationButtons[title] = button;
 
         if (onClick is not null)
         {
@@ -365,7 +532,30 @@ public partial class MainForm : Form
         string title,
         Control nextControl)
     {
-        pageTitle.Text = title;
+        pageTitle.Text = nextControl is StudentListControl ? "Students" : title;
+        dashboardSubtitle.Text = nextControl is StudentListControl
+            ? "Manage student information and records"
+            : "Overview of your school management system";
+        dashboardSubtitle.Visible = title == "Dashboard" || nextControl is StudentListControl;
+        var menuKey = title switch
+        {
+            "Student Management" => "Students",
+            "Student Enrollment Management" => "Enrollments",
+            "Teacher Management" => "Teachers",
+            "Academics Management" => "Academics",
+            "Attendance Management" => "Attendance",
+            "Examinations Management" => "Examinations",
+            "Finance Management" => "Finance",
+            _ => title
+        };
+        bool redesignModule = nextControl is not DashboardControl and not StudentListControl;
+        if (redesignModule)
+        {
+            pageTitle.Text = menuKey;
+            dashboardSubtitle.Text = ModuleVisuals.Subtitle(menuKey);
+            dashboardSubtitle.Visible = true;
+        }
+        SelectMenu(menuKey);
 
         contentPanel.SuspendLayout();
 
@@ -384,9 +574,11 @@ public partial class MainForm : Form
             }
 
             nextControl.Dock = DockStyle.Fill;
+            if (nextControl is not DashboardControl) SchoolTheme.Apply(nextControl);
 
-            contentPanel.Controls.Add(
-                nextControl);
+            if (redesignModule)
+                ModuleVisuals.Refine(nextControl);
+            contentPanel.Controls.Add(redesignModule ? ModuleVisuals.Host(nextControl) : nextControl);
         }
         finally
         {
@@ -400,10 +592,17 @@ public partial class MainForm : Form
 
     private void ShowDashboard()
     {
+        if (!CanOpen("Dashboard")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Dashboard",
             new DashboardControl(
-                _dashboardService));
+                _dashboardService, new (string Title, string Icon, Action Open)[]
+                {
+                    ("Students", "Students", ShowStudents),
+                    ("Enrollments", "Enrollments", ShowEnrollments),
+                    ("Teachers", "Teachers", ShowTeachers),
+                    ("Record Attendance", "Attendance", ShowAttendance)
+                }.Where(x => CanOpen(x.Title == "Record Attendance" ? "Attendance" : x.Title)).ToArray(), CanOpen("Enrollments") ? _enrollmentService : null));
     }
 
     // =========================================
@@ -412,6 +611,7 @@ public partial class MainForm : Form
 
     private void ShowStudents()
     {
+        if (!CanOpen("Students")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Student Management",
             new StudentListControl(
@@ -424,6 +624,7 @@ public partial class MainForm : Form
 
     private void ShowEnrollments()
     {
+        if (!CanOpen("Enrollments")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Student Enrollment Management",
             new EnrollmentListControl(
@@ -436,6 +637,7 @@ public partial class MainForm : Form
 
     private void ShowTeachers()
     {
+        if (!CanOpen("Teachers")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Teacher Management",
             new TeacherListControl(
@@ -448,6 +650,7 @@ public partial class MainForm : Form
 
     private void ShowAcademics()
     {
+        if (!CanOpen("Academics")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Academics Management",
             new AcademicsHomeControl(
@@ -465,6 +668,7 @@ public partial class MainForm : Form
 
     private void ShowAttendance()
     {
+        if (!CanOpen("Attendance")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Attendance Management",
             new AttendanceManagementControl(
@@ -477,6 +681,7 @@ public partial class MainForm : Form
 
     private void ShowExaminations()
     {
+        if (!CanOpen("Examinations")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Examinations Management",
             new ExaminationHomeControl(
@@ -491,6 +696,7 @@ public partial class MainForm : Form
 
     private void ShowFinance()
     {
+        if (!CanOpen("Finance")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Finance Management",
             new FinanceHomeControl(
@@ -503,6 +709,7 @@ public partial class MainForm : Form
 
     private void ShowUserAdministration()
     {
+        if (!CanOpen("Users & Permissions")) { MessageBox.Show(this, "Access denied."); return; }
         NavigateTo(
             "Users & Permissions",
             new UserAdministrationControl(

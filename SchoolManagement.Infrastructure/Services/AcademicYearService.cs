@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Academics.DTOs;
@@ -10,17 +11,20 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class AcademicYearService : IAcademicYearService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     public AcademicYearService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<AcademicYearDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage", "grades.view", "grades.manage", "classes.view", "classes.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.AcademicYears.AsNoTracking();
@@ -40,6 +44,7 @@ public sealed class AcademicYearService : IAcademicYearService
 
     public async Task<AcademicYearDto?> GetByIdAsync(int id)
     {
+        await _permissionGuard.RequireAnyAsync("academics.view", "academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var year = await db.AcademicYears
@@ -52,6 +57,7 @@ public sealed class AcademicYearService : IAcademicYearService
     public async Task<int> CreateAsync(
         SaveAcademicYearRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -81,6 +87,7 @@ public sealed class AcademicYearService : IAcademicYearService
     public async Task UpdateAsync(
         int id, SaveAcademicYearRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -127,6 +134,7 @@ public sealed class AcademicYearService : IAcademicYearService
 
     public async Task SetActiveAsync(int id)
     {
+        await _permissionGuard.RequireAnyAsync("academics.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         await using var transaction =

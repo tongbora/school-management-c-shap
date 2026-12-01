@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Application.Examinations.DTOs;
 using SchoolManagement.Application.Examinations.Interfaces;
@@ -9,16 +10,19 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class ExamService : IExamService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
-    public ExamService(IDbContextFactory<SchoolDbContext> factory)
+    public ExamService(IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
     public async Task<IReadOnlyList<ExamDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         var query = db.Exams.AsNoTracking();
@@ -51,6 +55,7 @@ public sealed class ExamService : IExamService
 
     public async Task<ExamDto?> GetByIdAsync(int examId)
     {
+        await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db = await _factory.CreateDbContextAsync();
 
         return await db.Exams
@@ -70,6 +75,7 @@ public sealed class ExamService : IExamService
 
     public async Task<int> CreateAsync(SaveExamRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("grades.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -97,6 +103,7 @@ public sealed class ExamService : IExamService
         int examId,
         SaveExamRequest request)
     {
+        await _permissionGuard.RequireAnyAsync("grades.manage");
         Validate(request);
 
         await using var db = await _factory.CreateDbContextAsync();
@@ -126,6 +133,7 @@ public sealed class ExamService : IExamService
 
     public async Task SetStatusAsync(int examId, string status)
     {
+        await _permissionGuard.RequireAnyAsync("grades.manage");
         if (status != "Open" && status != "Closed")
             throw new ArgumentException(
                 "Status must be Open or Closed.");

@@ -1,4 +1,4 @@
-﻿
+
 using System.Drawing;
 using System.Windows.Forms;
 using SchoolManagement.Application.Academics.DTOs;
@@ -212,6 +212,8 @@ public sealed class DepartmentListControl : UserControl
     {
         using var form = new DepartmentEditForm(_service);
 
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
+
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadDepartmentsAsync();
     }
@@ -228,6 +230,8 @@ public sealed class DepartmentListControl : UserControl
 
         using var form = new DepartmentEditForm(
             _service, selected.DepartmentId);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
 
         if (form.ShowDialog(this) == DialogResult.OK)
             await LoadDepartmentsAsync();

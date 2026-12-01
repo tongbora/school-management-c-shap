@@ -1,4 +1,5 @@
-﻿
+using SchoolManagement.Infrastructure.Security;
+
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -17,11 +18,13 @@ namespace SchoolManagement.Infrastructure.Services;
 
 public sealed class GradeService : IGradeService
 {
+    private readonly SchoolPermissionGuard _permissionGuard;
     private readonly IDbContextFactory<SchoolDbContext> _factory;
 
     public GradeService(
-        IDbContextFactory<SchoolDbContext> factory)
+        IDbContextFactory<SchoolDbContext> factory, SchoolPermissionGuard permissionGuard)
     {
+        _permissionGuard = permissionGuard;
         _factory = factory;
     }
 
@@ -32,6 +35,7 @@ public sealed class GradeService : IGradeService
     public async Task<IReadOnlyList<GradeDto>> GetAllAsync(
         string? search = null)
     {
+        await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -110,6 +114,7 @@ public sealed class GradeService : IGradeService
     public async Task<IReadOnlyList<GradeOptionDto>>
         GetOpenExamsAsync()
     {
+        await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -134,6 +139,7 @@ public sealed class GradeService : IGradeService
     public async Task<IReadOnlyList<GradeOptionDto>>
         GetClassSubjectsAsync(int examId)
     {
+        await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         if (examId <= 0)
             return [];
 
@@ -172,6 +178,7 @@ public sealed class GradeService : IGradeService
     public async Task<IReadOnlyList<GradeOptionDto>>
         GetEnrollmentsAsync(int classSubjectId)
     {
+        await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         if (classSubjectId <= 0)
             return [];
 
@@ -211,6 +218,7 @@ public sealed class GradeService : IGradeService
         SaveGradeRequest request,
         int? recordedBy = null)
     {
+        await _permissionGuard.RequireAnyAsync("grades.manage");
         ValidateScore(request);
 
         await using var initialDb =
@@ -496,6 +504,7 @@ public sealed class GradeService : IGradeService
     public async Task<IReadOnlyList<BulkGradeRowDto>>
         GetBulkRowsAsync(int examId, int classSubjectId)
     {
+        await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db =
             await _factory.CreateDbContextAsync();
 
@@ -566,6 +575,7 @@ public sealed class GradeService : IGradeService
         SaveBulkGradesRequest request,
         int? recordedBy = null)
     {
+        await _permissionGuard.RequireAnyAsync("grades.manage");
         if (request.ExamId <= 0 ||
             request.ClassSubjectId <= 0)
             throw new ArgumentException(

@@ -34,7 +34,8 @@ public partial class SetupAdminForm : Form
         // Error label
         lblError.Text = string.Empty;
         lblError.ForeColor = Color.Red;
-        lblError.AutoSize = true;
+        lblError.AutoSize = false;
+        ApplyVisualStyle();
 
         // Default button
         AcceptButton = btnCreateAdmin;
@@ -42,6 +43,33 @@ public partial class SetupAdminForm : Form
         // Events
         // Connect btnCreateAdmin_Click through the Designer,
         // not here, to avoid duplicate subscriptions.
+    }
+
+    private void ApplyVisualStyle()
+    {
+        ClientSize = new Size(820, 710);
+        lblTitle.Location = new Point(325, 24);
+        lblTitle.Size = new Size(450, 44);
+        lblTitle.TextAlign = ContentAlignment.MiddleLeft;
+        Controls.Add(new Label { Text = "Set up your secure administrator workspace.", Location = new Point(335, 72), Size = new Size(440, 25), ForeColor = AuthVisuals.Muted });
+        Label[] labels = { lblFullName, lblUsername, lblEmail, lblPassword, lblConfirmPassword };
+        TextBox[] fields = { txtFullName, txtUsername, txtEmail, txtPassword, txtConfirmPassword };
+        string[] hints = { "Enter full name", "Choose username", "Enter email (optional)", "12–128 characters", "Confirm your password" };
+        AuthVisuals.AddBrand(this, ClientSize.Height);
+        for (int i = 0; i < fields.Length; i++)
+        {
+            labels[i].Location = new Point(335, 110 + i * 86);
+            labels[i].ForeColor = AuthVisuals.Ink;
+            fields[i].Location = new Point(347, 141 + i * 86);
+            fields[i].Width = 416;
+            AuthVisuals.StyleField(this, fields[i], hints[i]);
+        }
+        lblError.Location = new Point(335, 535);
+        lblError.Size = new Size(440, 92);
+        lblError.TextAlign = ContentAlignment.TopLeft;
+        btnCreateAdmin.Location = new Point(335, 644);
+        btnCreateAdmin.Size = new Size(440, 46);
+        AuthVisuals.StyleButton(btnCreateAdmin);
     }
 
     private void SetupAdminForm_Load(

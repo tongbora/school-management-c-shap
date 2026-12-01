@@ -1,4 +1,4 @@
-﻿using SchoolManagement.Application.DTOs.Administration;
+using SchoolManagement.Application.DTOs.Administration;
 
 namespace SchoolManagement.Application.Interfaces;
 
@@ -9,6 +9,7 @@ public interface IUserAdministrationService
     Task<IReadOnlyList<AdminPermissionDto>> GetPermissionsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<int>> GetUserRoleIdsAsync(int userId, CancellationToken ct = default);
     Task<IReadOnlyList<int>> GetRolePermissionIdsAsync(int roleId, CancellationToken ct = default);
+    Task<int> CreateRoleAsync(CreateAdminRoleRequest request, CancellationToken ct = default);
     Task<int> CreateUserAsync(CreateAdminUserRequest request, CancellationToken ct = default);
     Task SetUserRolesAsync(int userId, IReadOnlyCollection<int> roleIds, CancellationToken ct = default);
     Task SetUserActiveAsync(int userId, bool active, CancellationToken ct = default);

@@ -1,4 +1,4 @@
-﻿
+
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -204,6 +204,8 @@ public sealed class AcademicEntityListControl<T> : UserControl
     private async Task OpenFormAsync(int? id)
     {
         using var form = _createForm(id);
+
+        SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
 
         if (form.ShowDialog(this) == DialogResult.OK)
             await ReloadAsync();

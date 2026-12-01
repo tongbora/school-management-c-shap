@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Drawing;
 using System.Linq;
@@ -98,7 +98,7 @@ public sealed class ExaminationHomeControl : UserControl
         tabs.Dock = DockStyle.Fill;
 
         // Tab 1: Examinations
-        var examTab = new TabPage("Examinations")
+        var examTab = new TabPage("Exams")
         {
             BackColor = Color.White
         };
@@ -204,7 +204,7 @@ public sealed class ExaminationHomeControl : UserControl
         StyleButton(
             btnStatus,
             "Open Exam",
-            115);
+            150);
 
         StyleButton(
             btnRefreshExams,
@@ -397,6 +397,8 @@ public sealed class ExaminationHomeControl : UserControl
             using var form =
                 new GradeEntryForm(_gradeService);
 
+            SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
+
             if (form.ShowDialog(this) ==
                 DialogResult.OK)
             {
@@ -432,7 +434,7 @@ public sealed class ExaminationHomeControl : UserControl
         root.RowStyles.Add(
             new RowStyle(
                 SizeType.Absolute,
-                50));
+                62));
 
         root.RowStyles.Add(
             new RowStyle(
@@ -692,6 +694,8 @@ public sealed class ExaminationHomeControl : UserControl
                 _examService,
                 _yearService,
                 examId);
+
+            SchoolManagement.Desktop.Design.SchoolTheme.Apply(form);
 
             if (form.ShowDialog(this) ==
                 DialogResult.OK)
