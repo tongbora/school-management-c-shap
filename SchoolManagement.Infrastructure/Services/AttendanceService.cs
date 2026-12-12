@@ -36,7 +36,7 @@ public sealed class AttendanceService : IAttendanceService
         GetClassesAsync()
     {
         await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         return await db.Classes
             .AsNoTracking()
@@ -58,7 +58,7 @@ public sealed class AttendanceService : IAttendanceService
         await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
         ValidateSession(session);
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         await ValidateClassDateAsync(db, classId, date);
 
@@ -115,14 +115,14 @@ public sealed class AttendanceService : IAttendanceService
         }
 
         await using var initialDb =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         var strategy = initialDb.Database.CreateExecutionStrategy();
 
         await strategy.ExecuteAsync(async () =>
         {
             await using var db =
-                await _factory.CreateDbContextAsync();
+                await _permissionGuard.CreateScopedAsync();
 
             await using var transaction =
                 await db.Database.BeginTransactionAsync(
@@ -201,7 +201,7 @@ public sealed class AttendanceService : IAttendanceService
         GetHistoryAsync(string? search = null)
     {
         await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var query = db.Attendances.AsNoTracking();
 
@@ -242,7 +242,7 @@ public sealed class AttendanceService : IAttendanceService
         await _permissionGuard.RequireAnyAsync("attendance.view", "attendance.manage");
         ValidateSession(session);
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var rosterIds = RosterQuery(db, classId, date)
             .Select(x => x.EnrollmentId);

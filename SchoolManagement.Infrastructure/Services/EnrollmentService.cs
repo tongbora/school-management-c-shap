@@ -24,8 +24,8 @@ public sealed class EnrollmentService : IEnrollmentService
     public async Task<IReadOnlyList<EnrollmentDto>> GetAllAsync(
         string? search = null)
     {
-        await _permissionGuard.RequireAnyAsync("enrollments.manage");
-        await using var db = await _factory.CreateDbContextAsync();
+        await _permissionGuard.RequireAnyAsync("enrollments.view", "enrollments.manage");
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var query = db.Enrollments.AsNoTracking();
 
@@ -62,7 +62,7 @@ public sealed class EnrollmentService : IEnrollmentService
         GetStudentsAsync()
     {
         await _permissionGuard.RequireAnyAsync("enrollments.manage");
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         return await db.Students
             .AsNoTracking()
@@ -78,7 +78,7 @@ public sealed class EnrollmentService : IEnrollmentService
         GetClassesAsync()
     {
         await _permissionGuard.RequireAnyAsync("enrollments.manage");
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         return await db.Classes
             .AsNoTracking()
@@ -100,7 +100,7 @@ public sealed class EnrollmentService : IEnrollmentService
             throw new ArgumentException(
                 "Select a student and class.");
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         // Supports transactions with EF Core's retry strategy.
         var strategy = db.Database.CreateExecutionStrategy();
@@ -108,7 +108,7 @@ public sealed class EnrollmentService : IEnrollmentService
         return await strategy.ExecuteAsync(async () =>
         {
             await using var context =
-                await _factory.CreateDbContextAsync();
+                await _permissionGuard.CreateScopedAsync();
 
             await using var transaction =
                 await context.Database.BeginTransactionAsync(
@@ -187,13 +187,13 @@ public sealed class EnrollmentService : IEnrollmentService
             throw new ArgumentException(
                 "Select an enrollment and target class.");
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
         var strategy = db.Database.CreateExecutionStrategy();
 
         return await strategy.ExecuteAsync(async () =>
         {
             await using var context =
-                await _factory.CreateDbContextAsync();
+                await _permissionGuard.CreateScopedAsync();
 
             await using var transaction =
                 await context.Database.BeginTransactionAsync(
@@ -281,7 +281,7 @@ public sealed class EnrollmentService : IEnrollmentService
             throw new ArgumentException(
                 "Status must be Completed or Withdrawn.");
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var enrollment = await db.Enrollments
             .FirstOrDefaultAsync(x =>

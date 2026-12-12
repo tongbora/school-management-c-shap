@@ -1,3 +1,5 @@
+using SchoolManagement.Infrastructure.Services;
+using SchoolManagement.Desktop.Reporting;
 using SchoolManagement.Desktop.Security;
 
 using System;
@@ -43,6 +45,7 @@ public partial class MainForm : Form
     // =========================================
 
     private readonly CurrentSchoolUser _session;
+    private readonly AcademicReportingService _academicReporting;
     private readonly IDashboardService _dashboardService;
     private readonly IStudentService _studentService;
     private readonly IEnrollmentService _enrollmentService;
@@ -129,10 +132,11 @@ public partial class MainForm : Form
         IGradeService gradeService,
         IFinanceService financeService,
         IUserAdministrationService userAdministrationService,
-        CurrentSchoolUser session)
+        CurrentSchoolUser session, AcademicReportingService academicReporting)
     {
         InitializeComponent();
         _session = session;
+        _academicReporting = academicReporting;
 
         // Dashboard
         _dashboardService = dashboardService;
@@ -395,6 +399,9 @@ public partial class MainForm : Form
             true,
             ShowExaminations);
 
+        AddMenuButton(menu, "Student Results", true, ShowResults);
+        AddMenuButton(menu, "Teacher Accounts", true, ShowTeacherAccounts);
+
         AddMenuButton(
             menu,
             "Finance",
@@ -443,7 +450,9 @@ public partial class MainForm : Form
         "Dashboard" => _session.HasAny("dashboard.view"),
         "Students" => _session.HasAny("students.view", "students.create", "students.edit", "students.deactivate"),
         "Teachers" => _session.HasAny("teachers.view", "teachers.manage"),
-        "Enrollments" => _session.HasAny("enrollments.manage"),
+        "Enrollments" => _session.HasAny("enrollments.view", "enrollments.manage"),
+        "Student Results" => _session.HasAny("grades.view", "grades.manage"),
+        "Teacher Accounts" => _session.IsAdministrator,
         "Academics" => _session.HasAny("academics.view", "academics.manage", "classes.view", "classes.manage"),
         "Attendance" => _session.HasAny("attendance.view", "attendance.manage"),
         "Examinations" => _session.HasAny("grades.view", "grades.manage"),
@@ -457,7 +466,7 @@ public partial class MainForm : Form
         var pages = new (string Key, Action Open)[] {
             ("Dashboard", ShowDashboard), ("Students", ShowStudents), ("Enrollments", ShowEnrollments),
             ("Teachers", ShowTeachers), ("Academics", ShowAcademics), ("Attendance", ShowAttendance),
-            ("Examinations", ShowExaminations), ("Finance", ShowFinance), ("Users & Permissions", ShowUserAdministration)
+            ("Examinations", ShowExaminations), ("Student Results", ShowResults), ("Teacher Accounts", ShowTeacherAccounts), ("Finance", ShowFinance), ("Users & Permissions", ShowUserAdministration)
         };
         foreach (var page in pages)
             if (CanOpen(page.Key)) { page.Open(); return; }
@@ -578,7 +587,7 @@ public partial class MainForm : Form
 
             if (redesignModule)
                 ModuleVisuals.Refine(nextControl);
-            contentPanel.Controls.Add(redesignModule ? ModuleVisuals.Host(nextControl) : nextControl);
+            contentPanel.Controls.Add(ReportToolbar.Wrap(redesignModule ? ModuleVisuals.Host(nextControl) : nextControl, menuKey, () => profileLabel.Text));
         }
         finally
         {
@@ -628,7 +637,7 @@ public partial class MainForm : Form
         NavigateTo(
             "Student Enrollment Management",
             new EnrollmentListControl(
-                _enrollmentService));
+                _enrollmentService, _session.HasAny("enrollments.manage")));
     }
 
     // =========================================
@@ -687,12 +696,15 @@ public partial class MainForm : Form
             new ExaminationHomeControl(
                 _examService,
                 _gradeService,
-                _academicYearService));
+                _academicYearService, !_session.IsTeacherOnly));
     }
 
     // =========================================
     // Finance Management
     // =========================================
+
+    private void ShowResults(){if(CanOpen("Student Results")) NavigateTo("Student Results",new AcademicReportingControl(_academicReporting,false));}
+    private void ShowTeacherAccounts(){if(CanOpen("Teacher Accounts")) NavigateTo("Teacher Accounts",new AcademicReportingControl(_academicReporting,true));}
 
     private void ShowFinance()
     {

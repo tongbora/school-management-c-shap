@@ -1,3 +1,6 @@
+using System.Linq;
+using System.Net.Mail;
+using Microsoft.Data.SqlClient;
 using SchoolManagement.Infrastructure.Security;
 
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +27,7 @@ public sealed class StudentService : IStudentService
         string? search = null)
     {
         await _permissionGuard.RequireAnyAsync("students.view", "students.create", "students.edit", "students.deactivate");
-        await using var db = await _dbFactory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var query = db.Students.AsNoTracking();
 
@@ -57,7 +60,7 @@ public sealed class StudentService : IStudentService
     public async Task<StudentDto?> GetByIdAsync(int studentId)
     {
         await _permissionGuard.RequireAnyAsync("students.view", "students.create", "students.edit", "students.deactivate");
-        await using var db = await _dbFactory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         return await db.Students
             .AsNoTracking()
@@ -83,7 +86,7 @@ public sealed class StudentService : IStudentService
         await _permissionGuard.RequireAnyAsync("students.create");
         ValidateRequest(request);
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         string studentCode = request.StudentCode.Trim();
 
@@ -93,6 +96,8 @@ public sealed class StudentService : IStudentService
             throw new InvalidOperationException(
                 "Student code already exists.");
         }
+
+        await ValidateUniqueContactsAsync(db, request, null);
 
         var student = new Student
         {
@@ -110,7 +115,7 @@ public sealed class StudentService : IStudentService
 
         db.Students.Add(student);
 
-        await db.SaveChangesAsync();
+        await SaveStudentChangesAsync(db);
 
         return student.StudentId;
     }
@@ -122,7 +127,7 @@ public sealed class StudentService : IStudentService
         await _permissionGuard.RequireAnyAsync("students.edit");
         ValidateRequest(request);
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var student = await db.Students.FindAsync(studentId);
 
@@ -140,6 +145,8 @@ public sealed class StudentService : IStudentService
             throw new InvalidOperationException(
                 "Student code already exists.");
 
+        await ValidateUniqueContactsAsync(db, request, studentId);
+
         student.StudentCode = studentCode;
         student.FullName = request.FullName.Trim();
         student.Gender = request.Gender.Trim();
@@ -150,13 +157,13 @@ public sealed class StudentService : IStudentService
         student.PhotoPath = request.PhotoPath; 
         student.UpdatedAt = DateTime.UtcNow;
 
-        await db.SaveChangesAsync();
+        await SaveStudentChangesAsync(db);
     }
 
     public async Task DeactivateAsync(int studentId)
     {
         await _permissionGuard.RequireAnyAsync("students.deactivate");
-        await using var db = await _dbFactory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var student = await db.Students.FindAsync(studentId);
 
@@ -196,8 +203,18 @@ public sealed class StudentService : IStudentService
         if (request.Phone?.Trim().Length > 30)
             throw new ArgumentException("Phone number is too long.");
 
+        if (!string.IsNullOrEmpty(request.Phone) &&
+            request.Phone.Any(c => c < '0' || c > '9'))
+            throw new ArgumentException("Phone number must contain digits only (0-9).");
+
         if (request.Email?.Trim().Length > 150)
             throw new ArgumentException("Email is too long.");
+
+        var email = NormalizeOptional(request.Email);
+        if (email is not null &&
+            (!MailAddress.TryCreate(email, out var parsed) ||
+             !string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Invalid email address.");
 
         if (request.Address?.Trim().Length > 255)
             throw new ArgumentException("Address is too long.");
@@ -206,6 +223,41 @@ public sealed class StudentService : IStudentService
         {
             throw new ArgumentException(
                 "Photo path cannot exceed 500 characters.");
+        }
+    }
+
+    private static async Task ValidateUniqueContactsAsync(
+        SchoolDbContext db, SaveStudentRequest request, int? studentId)
+    {
+        var students = db.Students.AsQueryable();
+        if (studentId.HasValue)
+            students = students.Where(s => s.StudentId != studentId.Value);
+
+        var phone = NormalizeOptional(request.Phone);
+        var email = NormalizeOptional(request.Email);
+
+        if (phone is not null && await students.AnyAsync(s => s.Phone == phone))
+            throw new InvalidOperationException("Phone number already exists.");
+
+        if (email is not null && await students.AnyAsync(s => s.Email != null &&
+            EF.Functions.Collate(s.Email, "Latin1_General_100_CI_AS") == email))
+            throw new InvalidOperationException("Email address already exists.");
+    }
+
+    private static async Task SaveStudentChangesAsync(SchoolDbContext db)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627))
+        {
+            if (sql.Message.Contains("UX_Students_Phone"))
+                throw new InvalidOperationException("Phone number already exists.", ex);
+            if (sql.Message.Contains("UX_Students_Email"))
+                throw new InvalidOperationException("Email address already exists.", ex);
+            throw;
         }
     }
 

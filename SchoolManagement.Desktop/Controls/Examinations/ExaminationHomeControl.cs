@@ -68,7 +68,7 @@ public sealed class ExaminationHomeControl : UserControl
     public ExaminationHomeControl(
         IExamService examService,
         IGradeService gradeService,
-        IAcademicYearService yearService)
+        IAcademicYearService yearService, bool canManageExams = true)
     {
         _examService = examService;
         _gradeService = gradeService;
@@ -79,6 +79,7 @@ public sealed class ExaminationHomeControl : UserControl
         BackColor = Color.White;
 
         BuildUi();
+        if(!canManageExams) foreach(var button in new[]{btnAddExam,btnEditExam,btnStatus}) button.Visible=false;
 
         ConfigureEvents();
 
@@ -377,6 +378,8 @@ public sealed class ExaminationHomeControl : UserControl
             "Percentage",
             "Percentage");
 
+        AddColumn(gradeGrid, "LetterGrade", "Grade");
+        AddColumn(gradeGrid, "GPA", "GPA");
         AddColumn(
             gradeGrid,
             "Remark",

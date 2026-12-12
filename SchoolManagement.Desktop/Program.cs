@@ -252,6 +252,7 @@ internal static class Program
             // Authenticated user scoped to one login session.
             builder.Services.AddScoped<CurrentSchoolUser>();
             builder.Services.AddScoped<SchoolPermissionGuard>();
+            builder.Services.AddScoped<AcademicReportingService>();
 
             builder.Services.AddScoped<ICurrentSchoolUser>(sp =>
                 sp.GetRequiredService<CurrentSchoolUser>());
@@ -365,7 +366,8 @@ internal static class Program
 
                 try
                 {
-                    session.SignIn(userId, currentUser.Permissions);
+                    var teacherOnly = currentUser.Roles.Contains("Teacher", StringComparer.OrdinalIgnoreCase) && !currentUser.Roles.Contains("Administrator", StringComparer.OrdinalIgnoreCase);
+                    session.SignIn(userId, teacherOnly ? currentUser.Permissions.Where(SchoolPermissionGuard.TeacherPermissions.Contains) : currentUser.Permissions, currentUser.Roles.Contains("Administrator", StringComparer.OrdinalIgnoreCase), teacherOnly);
 
                     using var mainForm = services.GetRequiredService<MainForm>();
                     mainForm.Text = $"School Management System - {currentUser.FullName}";

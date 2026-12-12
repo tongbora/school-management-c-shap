@@ -37,7 +37,7 @@ public sealed class GradeService : IGradeService
     {
         await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         var query = db.Grades.AsNoTracking();
 
@@ -116,7 +116,7 @@ public sealed class GradeService : IGradeService
     {
         await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         return await db.Exams
             .AsNoTracking()
@@ -144,7 +144,7 @@ public sealed class GradeService : IGradeService
             return [];
 
         await using var db =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         var exam = await db.Exams
             .AsNoTracking()
@@ -183,7 +183,7 @@ public sealed class GradeService : IGradeService
             return [];
 
         await using var db =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         var assignment = await db.ClassSubjects
             .AsNoTracking()
@@ -222,7 +222,7 @@ public sealed class GradeService : IGradeService
         ValidateScore(request);
 
         await using var initialDb =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         var strategy =
             initialDb.Database.CreateExecutionStrategy();
@@ -230,7 +230,7 @@ public sealed class GradeService : IGradeService
         return await strategy.ExecuteAsync(async () =>
         {
             await using var db =
-                await _factory.CreateDbContextAsync();
+                await _permissionGuard.CreateScopedAsync();
 
             await using var transaction =
                 await db.Database.BeginTransactionAsync(
@@ -506,7 +506,7 @@ public sealed class GradeService : IGradeService
     {
         await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
         await using var db =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         var exam = await db.Exams
             .AsNoTracking()
@@ -639,7 +639,7 @@ public sealed class GradeService : IGradeService
                 "Enter at least one score.");
 
         await using var initialDb =
-            await _factory.CreateDbContextAsync();
+            await _permissionGuard.CreateScopedAsync();
 
         var strategy =
             initialDb.Database.CreateExecutionStrategy();
@@ -647,7 +647,7 @@ public sealed class GradeService : IGradeService
         return await strategy.ExecuteAsync(async () =>
         {
             await using var db =
-                await _factory.CreateDbContextAsync();
+                await _permissionGuard.CreateScopedAsync();
 
             await using var transaction =
                 await db.Database.BeginTransactionAsync(

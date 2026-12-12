@@ -14,6 +14,8 @@ internal static class ModuleVisuals
         "Academics" => "Manage classes, subjects and academic information",
         "Attendance" => "Record and manage student attendance",
         "Examinations" => "Manage examinations, scores and student results",
+        "Student Results" => "Calculate examination averages, GPA and ranking",
+        "Teacher Accounts" => "Link teacher profiles to login accounts",
         "Finance" => "Manage fees, payments and financial records",
         _ => "Manage system users, roles and access permissions"
     };

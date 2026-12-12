@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Infrastructure.Persistence.Entities;
@@ -57,6 +57,15 @@ public partial class SchoolDbContext : DbContext
     public virtual DbSet<User> Users { get; set; }
 
     public virtual DbSet<VwFeeBalance> VwFeeBalances { get; set; }
+
+    public bool TeacherScoped { get; set; }
+    public int[] AllowedClasses { get; set; } = [];
+    public int[] AllowedSubjects { get; set; } = [];
+    public int[] AllowedYears { get; set; } = [];
+    public int[] AllowedEnrollments { get; set; } = [];
+    public int[] AllowedStudents { get; set; } = [];
+    public int ScopedTeacherId { get; set; }
+    public bool ResultsRead { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -554,6 +563,15 @@ public partial class SchoolDbContext : DbContext
             entity.Property(e => e.PaymentStatus).HasMaxLength(7);
         });
 
+        modelBuilder.Entity<Teacher>().HasOne<User>().WithMany().HasForeignKey(t=>t.UserId).OnDelete(DeleteBehavior.NoAction);
+        modelBuilder.Entity<Class>().HasQueryFilter(x => !TeacherScoped || AllowedClasses.Contains(x.ClassId));
+        modelBuilder.Entity<ClassSubject>().HasQueryFilter(x => !TeacherScoped || (ResultsRead ? AllowedClasses.Contains(x.ClassId) : AllowedSubjects.Contains(x.ClassSubjectId)));
+        modelBuilder.Entity<Enrollment>().HasQueryFilter(x => !TeacherScoped || AllowedEnrollments.Contains(x.EnrollmentId));
+        modelBuilder.Entity<Student>().HasQueryFilter(x => !TeacherScoped || AllowedStudents.Contains(x.StudentId));
+        modelBuilder.Entity<Grade>().HasQueryFilter(x => !TeacherScoped || (AllowedEnrollments.Contains(x.EnrollmentId) && (ResultsRead || AllowedSubjects.Contains(x.ClassSubjectId))));
+        modelBuilder.Entity<Attendance>().HasQueryFilter(x => !TeacherScoped || AllowedEnrollments.Contains(x.EnrollmentId));
+        modelBuilder.Entity<Exam>().HasQueryFilter(x => !TeacherScoped || AllowedYears.Contains(x.AcademicYearId));
+        modelBuilder.Entity<Teacher>().HasQueryFilter(x => !TeacherScoped || x.TeacherId == ScopedTeacherId);
         OnModelCreatingPartial(modelBuilder);
     }
 

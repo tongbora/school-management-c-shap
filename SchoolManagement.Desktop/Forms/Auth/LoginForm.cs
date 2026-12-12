@@ -1,4 +1,4 @@
-﻿
+
 using SchoolManagement.Application.Authentication.DTOs;
 using SchoolManagement.Application.Authentication.Interfaces;
 using System.Drawing;
@@ -26,7 +26,7 @@ public sealed class LoginForm : Form
 
         Text = "School Management - Login";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(780, 490);
+        ClientSize = new Size(780, 535);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Font = new Font("Segoe UI", 10F);
@@ -111,6 +111,12 @@ public sealed class LoginForm : Form
         AuthVisuals.StyleField(this, txtUsername, "Enter username");
         AuthVisuals.StyleField(this, txtPassword, "Enter password");
         AuthVisuals.StyleButton(btnLogin);
+        var forgot = new LinkLabel { Text = "Forgot password?", Location = new Point(590, 310), AutoSize = true, LinkColor = AuthVisuals.Blue };
+        var register = new LinkLabel { Text = "Don't have an account? Register", Location = new Point(420, 480), AutoSize = true, LinkColor = AuthVisuals.Blue };
+        forgot.LinkClicked += (_, _) => { if (!_isSubmitting) { using var form = new AccountRecoveryForm(_authService, false); form.ShowDialog(this); } };
+        register.LinkClicked += (_, _) => { if (!_isSubmitting) { using var form = new AccountRecoveryForm(_authService, true); form.ShowDialog(this); } };
+        Controls.Add(forgot);
+        Controls.Add(register);
         AcceptButton = btnLogin;
     }
 

@@ -23,7 +23,7 @@ public sealed class ExamService : IExamService
         string? search = null)
     {
         await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var query = db.Exams.AsNoTracking();
 
@@ -56,7 +56,7 @@ public sealed class ExamService : IExamService
     public async Task<ExamDto?> GetByIdAsync(int examId)
     {
         await _permissionGuard.RequireAnyAsync("grades.view", "grades.manage");
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         return await db.Exams
             .AsNoTracking()
@@ -76,9 +76,11 @@ public sealed class ExamService : IExamService
     public async Task<int> CreateAsync(SaveExamRequest request)
     {
         await _permissionGuard.RequireAnyAsync("grades.manage");
+        await using (var scope = await _permissionGuard.CreateScopedAsync())
+            if (scope.TeacherScoped) throw new UnauthorizedAccessException("Teachers cannot manage examinations.");
         Validate(request);
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         await ValidateYearAsync(db, request.AcademicYearId);
 
@@ -104,9 +106,11 @@ public sealed class ExamService : IExamService
         SaveExamRequest request)
     {
         await _permissionGuard.RequireAnyAsync("grades.manage");
+        await using (var scope = await _permissionGuard.CreateScopedAsync())
+            if (scope.TeacherScoped) throw new UnauthorizedAccessException("Teachers cannot manage examinations.");
         Validate(request);
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var exam = await db.Exams.FindAsync(examId)
             ?? throw new InvalidOperationException(
@@ -134,11 +138,13 @@ public sealed class ExamService : IExamService
     public async Task SetStatusAsync(int examId, string status)
     {
         await _permissionGuard.RequireAnyAsync("grades.manage");
+        await using (var scope = await _permissionGuard.CreateScopedAsync())
+            if (scope.TeacherScoped) throw new UnauthorizedAccessException("Teachers cannot manage examinations.");
         if (status != "Open" && status != "Closed")
             throw new ArgumentException(
                 "Status must be Open or Closed.");
 
-        await using var db = await _factory.CreateDbContextAsync();
+        await using var db = await _permissionGuard.CreateScopedAsync();
 
         var exam = await db.Exams.FindAsync(examId)
             ?? throw new InvalidOperationException(

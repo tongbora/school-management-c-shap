@@ -24,7 +24,7 @@ public sealed class DashboardService : IDashboardService
     {
         await _permissionGuard.RequireAnyAsync("dashboard.view");
         await using var db =
-            await _dbFactory.CreateDbContextAsync(
+            await _permissionGuard.CreateScopedAsync(
                 cancellationToken);
 
         int students = await db.Students

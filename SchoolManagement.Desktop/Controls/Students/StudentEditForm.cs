@@ -1,3 +1,4 @@
+using System.Linq;
 
 using SchoolManagement.Application.Students.DTOs;
 using SchoolManagement.Application.Students.Interfaces;
@@ -16,7 +17,7 @@ public sealed class StudentEditForm : Form
     private readonly TextBox txtName = new();
     private readonly ComboBox cboGender = new();
     private readonly DateTimePicker dtpBirth = new();
-    private readonly TextBox txtPhone = new();
+    private readonly DigitsOnlyTextBox txtPhone = new();
     private readonly TextBox txtEmail = new();
     private readonly TextBox txtAddress = new();
 
@@ -125,6 +126,12 @@ public sealed class StudentEditForm : Form
         txtCode.MaxLength = 50;
         txtName.MaxLength = 150;
         txtPhone.MaxLength = 30;
+        txtPhone.KeyPress += (_, e) =>
+        {
+            if (!char.IsControl(e.KeyChar) &&
+                (e.KeyChar < '0' || e.KeyChar > '9'))
+                e.Handled = true;
+        };
         txtEmail.MaxLength = 150;
         txtAddress.MaxLength = 255;
 
@@ -156,6 +163,21 @@ public sealed class StudentEditForm : Form
 
         AcceptButton = btnSave;
         CancelButton = btnCancel;
+    }
+
+    private sealed class DigitsOnlyTextBox : TextBox
+    {
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_PASTE = 0x0302;
+            if (m.Msg == WM_PASTE && Clipboard.ContainsText() &&
+                Clipboard.GetText().Any(c => c < '0' || c > '9'))
+            {
+                System.Media.SystemSounds.Beep.Play();
+                return;
+            }
+            base.WndProc(ref m);
+        }
     }
 
     private static void AddField(
@@ -317,6 +339,14 @@ public sealed class StudentEditForm : Form
         string name = txtName.Text.Trim();
         string gender = cboGender.SelectedItem?.ToString() ?? "";
         string email = txtEmail.Text.Trim();
+        string phone = txtPhone.Text;
+
+        if (phone.Any(c => c < '0' || c > '9'))
+        {
+            lblError.Text = "Phone number must contain digits only (0-9).";
+            txtPhone.Focus();
+            return;
+        }
 
         if (string.IsNullOrWhiteSpace(code) ||
             string.IsNullOrWhiteSpace(name))
@@ -358,7 +388,7 @@ public sealed class StudentEditForm : Form
                 Gender: gender,
                 DateOfBirth: DateOnly.FromDateTime(
                     dtpBirth.Value.Date),
-                Phone: txtPhone.Text,
+                Phone: phone,
                 Email: email,
                 Address: txtAddress.Text,
                 PhotoPath: photoName

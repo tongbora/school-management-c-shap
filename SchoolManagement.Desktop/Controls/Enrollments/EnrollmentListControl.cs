@@ -25,15 +25,18 @@ public sealed class EnrollmentListControl : UserControl
 
     private int _loadVersion;
     private bool _busy;
+    private readonly bool canManage;
 
-    public EnrollmentListControl(IEnrollmentService service)
+    public EnrollmentListControl(IEnrollmentService service, bool canManage = true)
     {
         _service = service;
+        this.canManage=canManage;
 
         Dock = DockStyle.Fill;
         BackColor = Color.White;
 
         BuildUi();
+        if(!canManage) foreach(var b in new[]{btnEnroll,btnTransfer,btnComplete,btnWithdraw}) b.Visible=false;
 
         timer.Tick += async (_, _) =>
         {
@@ -180,10 +183,10 @@ public sealed class EnrollmentListControl : UserControl
         var selected = SelectedEnrollment();
         bool active = selected?.Status == "Active";
 
-        btnEnroll.Enabled = !_busy;
-        btnTransfer.Enabled = !_busy && active;
-        btnComplete.Enabled = !_busy && active;
-        btnWithdraw.Enabled = !_busy && active;
+        btnEnroll.Enabled = canManage && !_busy;
+        btnTransfer.Enabled = canManage && !_busy && active;
+        btnComplete.Enabled = canManage && !_busy && active;
+        btnWithdraw.Enabled = canManage && !_busy && active;
         btnRefresh.Enabled = !_busy;
     }
 

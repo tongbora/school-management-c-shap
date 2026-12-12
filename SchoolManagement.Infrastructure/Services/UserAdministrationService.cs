@@ -39,6 +39,8 @@ public sealed class UserAdministrationService(
 
     private async Task RequireAsync(SchoolDbContext db, string key, CancellationToken ct)
     {
+        if (await db.Users.AnyAsync(u=>u.UserId==ActorId && u.Roles.Any(r=>r.IsActive && r.RoleName=="Teacher") && !u.Roles.Any(r=>r.IsActive && r.RoleName=="Administrator"), ct))
+            throw new UnauthorizedAccessException("Teacher accounts cannot manage users or roles.");
         if (!await HasPermissionAsync(db, ActorId, key, ct))
             throw new UnauthorizedAccessException($"Missing permission: {key}.");
     }

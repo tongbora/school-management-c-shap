@@ -214,4 +214,5 @@ public sealed class DashboardControl : UserControl
         catch (Exception) { chartMessage = "Unable to load enrollment history."; }
         if (!IsDisposed) enrollmentChart.Invalidate();
     }
+    internal SchoolManagement.Desktop.Reporting.ReportToolbar.Report ExportSummary() => new("Dashboard summary",new[]{"Metric","Value"},new object?[][]{new object?[]{"Students",lblStudents.Text},new object?[]{"Teachers",lblTeachers.Text},new object?[]{"Classes",lblClasses.Text},new object?[]{"Enrollments",lblEnrollments.Text}});
 }

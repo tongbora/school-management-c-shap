@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace SchoolManagement.Infrastructure.Persistence.Entities;
@@ -6,6 +6,8 @@ namespace SchoolManagement.Infrastructure.Persistence.Entities;
 public partial class Teacher
 {
     public int TeacherId { get; set; }
+
+    public int? UserId { get; set; }
 
     public string TeacherCode { get; set; } = null!;
 
